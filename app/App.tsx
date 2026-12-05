@@ -40,6 +40,13 @@ export default function App() {
   const update = (s: Saved | null) => { setSaved(s); persist(s); };
   const newVer = useUpdate();
 
+  // מסך הפתיחה (ב-index.html) נעלם בעדינות כשהאפליקציה מוכנה
+  useEffect(() => {
+    if (!loaded || !fonts || typeof document === 'undefined') return;
+    const el = document.getElementById('splash'); if (!el) return;
+    const t = setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 450); }, 250);
+    return () => clearTimeout(t);
+  }, [loaded, fonts]);
   if (!loaded || !fonts) return <View style={{ flex: 1, backgroundColor: '#06363b' }} />;
   return (
     <ThemeCtx.Provider value={theme}>

@@ -14,6 +14,7 @@ import Journey, { Pick } from './Journey';
 import { fmt, progress, toMin, trainStops, ymd } from '../timetable';
 import NextTrip from './NextTrip';
 import Board from './Board';
+import SideTrain from './SideTrain';
 import { TAGS, bestLoad, carTags, tagInfo, useCrowd } from '../crowd';
 import { askLocation } from '../gps';
 import { framed } from '../live';
@@ -308,6 +309,9 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
             <Text style={st.locoText}>{onMyTrain.length} ברכבת שלך · {unknown ? `לפחות ${cars} קרונות` : `${cars} קרונות`}</Text>
           </View>
         </View>
+
+        <SideTrain cars={cars} double={double} myCar={myCar} meId={s.id} byCar={byCar} crowd={crowd} onOpen={n => setOpenCar(n)}
+          moving={!tripOver && untilDep !== null && untilDep < 0} />
 
         <TrainMap cars={cars} unknown={unknown} myCar={myCar} meId={s.id} focus={focus} to={s.trip.to} byCar={byCar} crowd={crowd} where={n => where(n, cars)}
           onOpen={n => setOpenCar(n)} onCount={() => setCounting(true)} />

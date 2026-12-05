@@ -112,7 +112,7 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
   const win = useWindowDimensions();
   const [full, setFull] = useState(false);
   const [, setTick] = useState(0);
-  useEffect(() => { const i = setInterval(() => setTick(x => x + 1), 10000); return () => clearInterval(i); }, []);
+  useEffect(() => { const i = setInterval(() => setTick(x => x + 1), 2000); return () => clearInterval(i); }, []);
   const me = useMyPos(gps);
 
   const stops: Stop[] = useMemo(() => {
@@ -323,8 +323,21 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
           {/* הרכבת והחברים שעליה */}
           {tr && (() => {
             const [x, y] = scr(tr.at);
+            // לאן הרכבת נוסעת: נקודה קצת קדימה על המסילה → חץ שמסתובב עם הקו
+            const sg = tr.state === 'riding' ? segs[tr.seg] : null;
+            let ang: number | null = null;
+            if (sg) {
+              const [x2, y2] = scr(along(sg, Math.min(1, tr.f + 0.02))), [x1, y1] = tr.f + 0.02 > 1 ? scr(along(sg, tr.f - 0.02)) : [x, y];
+              const dx = (x2 - x1) * (L === 'left' ? 1 : -1), dy = y2 - y1;
+              if (Math.abs(dx) + Math.abs(dy) > 0.5) ang = Math.atan2(dy, dx) * 180 / Math.PI;
+            }
             return (
               <View style={{ position: 'absolute', [L]: x - 60, top: y - 18, width: 120, alignItems: 'center' }}>
+                {ang != null && (
+                  <View pointerEvents="none" style={{ position: 'absolute', top: -8, width: 52, height: 52, direction: 'ltr', flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', transform: [{ rotate: `${ang}deg` }] }}>
+                    <View style={{ width: 0, height: 0, borderTopWidth: 7, borderBottomWidth: 7, borderLeftWidth: 10, borderTopColor: 'transparent', borderBottomColor: 'transparent', borderLeftColor: C.coral }} />
+                  </View>
+                )}
                 <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: C.deep, borderWidth: 3, borderColor: (tr as any).live ? '#1a73e8' : '#fff', alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: .3, shadowRadius: 4 }}>
                   <Ionicons name="train" size={18} color="#fff" />
                 </View>
