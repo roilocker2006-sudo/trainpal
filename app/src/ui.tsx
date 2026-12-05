@@ -1,11 +1,12 @@
 import { t } from './i18n';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, FlatList, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
 import { Text, TextInput } from './T';
 import { Ionicons } from './Icon';
 import * as Haptics from 'expo-haptics';
 import { CAR_OPTIONS } from './config';
-import { STATIONS_SORTED as STATIONS, Train, findTrains, fmt, timetableInfo, ymd } from './timetable';
+import { Train, findTrains, findTransfer, fmt, isClosed, searchStations, timetableInfo, ymd } from './timetable';
+import { STATIONS as STATION_TR } from './dict';
 import { FeedItem, Member, Need, Trip } from './useGroup';
 import { Colors, F, TA, useT } from './theme';
 
@@ -94,7 +95,7 @@ export function TripFields({ trip, onChange, favorites = [], cars, onCars }: {
   const { st, C } = useT();
   const [pick, setPick] = useState<'from' | 'to' | null>(null);
   const [q, setQ] = useState('');
-  const list = STATIONS.filter(s => s.includes(q.trim()));
+  const list = searchStations(q, n => STATION_TR[n] ?? []);
   return (
     <View>
       {favorites.length > 0 && <>
@@ -135,7 +136,10 @@ export function TripFields({ trip, onChange, favorites = [], cars, onCars }: {
             renderItem={({ item }) => (
               <Pressable style={({ pressed }) => [st.station, pressed && { backgroundColor: C.tealSoft }]} onPress={() => { tap(); onChange({ ...trip, [pick!]: item, train: undefined, arr: undefined }); setPick(null); setQ(''); }}>
                 <Ionicons name="train-outline" size={18} color={C.teal} />
-                <Text style={[st.inputText, { flex: 1 }]}>{item}</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={st.inputText}>{item}</Text>
+                  {isClosed(item) && <Text style={[st.hint, { fontSize: 12 }]}>הקו סגור כרגע – אין רכבות לתחנה הזו</Text>}
+                </View>
                 {pick && trip[pick] === item && <Ionicons name="checkmark-circle" size={22} color={C.teal} />}
               </Pressable>
             )} />
@@ -249,6 +253,8 @@ function TrainPicker({ trip, onChange }: { trip: Trip; onChange: (t: Trip) => vo
   const now = new Date().getHours() * 60 + new Date().getMinutes();
   const upcoming = day === 0 ? trains.filter(t => t.dep >= now - 15) : trains;
   const shown = all ? upcoming : upcoming.slice(0, 6);
+  const closed = isClosed(trip.from) || isClosed(trip.to);
+  const xfer = useMemo(() => (trains.length || closed ? null : findTransfer(trip.from, trip.to, date, day === 0 ? now - 5 : 0)), [trip.from, trip.to, day, trains.length, closed, Math.floor(now / 10)]);
   const pickTrain = (t: Train) => { tap(); onChange({ ...trip, time: fmt(t.dep), arr: fmt(t.arr), train: t.id }); };
   // בחירה אוטומטית של הרכבת הקרובה כשמחליפים תחנות
   const firstNext = upcoming.find(t => day > 0 || t.dep >= now) ?? upcoming[0];
@@ -279,10 +285,21 @@ function TrainPicker({ trip, onChange }: { trip: Trip; onChange: (t: Trip) => vo
           </View>
           <Text style={[st.hint, { marginTop: 6 }]}>בהזנה ידנית תראו רק חברים שבחרו בדיוק אותה שעה ואותן תחנות.</Text>
         </View>
+      ) : upcoming.length === 0 && xfer ? (
+        <View style={[st.input, { flexDirection: 'column', alignItems: 'stretch', gap: 6, paddingVertical: 12, borderColor: C.tealLine }]}>
+          <Text style={[st.body, st.bold]}>🔁 אין רכבת ישירה – מחליפים ב{short(xfer.via)}</Text>
+          <Text style={st.body}>1. {fmt(xfer.first.dep)} {trip.from} ← {fmt(xfer.first.arr)} {xfer.via}</Text>
+          <Text style={st.body}>2. {fmt(xfer.second.dep)} {xfer.via} ← {fmt(xfer.second.arr)} {trip.to}</Text>
+          <Text style={st.hint}>{`זמן החלפה: ${xfer.second.dep - xfer.first.arr} דק׳`}</Text>
+          <Pressable onPress={() => { tap(); onChange({ ...trip, to: xfer.via, time: fmt(xfer.first.dep), arr: fmt(xfer.first.arr), train: xfer.first.id }); }}
+            style={({ pressed }) => [st.rowC, { gap: 6, justifyContent: 'center', marginTop: 6, paddingVertical: 11, borderRadius: 12, backgroundColor: C.teal }, pressed && { opacity: .85 }]}>
+            <Text style={[st.body, st.bold, { color: '#fff' }]}>{`לבחור את הרכבת הראשונה (עד ${short(xfer.via)})`}</Text>
+          </Pressable>
+        </View>
       ) : upcoming.length === 0 ? (
         <View style={st.empty}>
           <Ionicons name="moon-outline" size={20} color={C.mut} />
-          <Text style={[st.body, { flex: 1, color: C.mut }]}>{trains.length ? 'אין עוד רכבות היום במסלול הזה. נסו "מחר".' : 'אין רכבת ישירה בין התחנות האלה ביום הזה (אולי צריך החלפה, או שזה שבת/חג).'}</Text>
+          <Text style={[st.body, { flex: 1, color: C.mut }]}>{closed ? 'הקו לתחנה הזו סגור כרגע, ואין אליה רכבות.' : trains.length ? 'אין עוד רכבות היום במסלול הזה. נסו "מחר".' : 'אין רכבות בין התחנות האלה ביום הזה (אולי שבת או חג). נסו "מחר".'}</Text>
         </View>
       ) : (
         <View style={{ gap: 8 }}>

@@ -25,12 +25,62 @@ const ALIAS: Record<string, string> = {
   'תל אביב מרכז': 'תל אביב סבידור מרכז',
   'תל אביב האוניברסיטה - אקספו': 'תל אביב אוניברסיטה',
 };
-export const STATION_NAMES = data.stations.map(s => ALIAS[s[0]] ?? s[0]);
+// תחנות שהקו שלהן סגור כרגע (אין להן רכבות בלוח הזמנים). מופיעות ברשימה עם הסבר, אחרי כל השאר כדי לא לשנות מספור
+const CLOSED: [string, number, number][] = [['ירושלים מלחה', 31.747801, 35.188216], ['ירושלים גן חיות', 31.744791, 35.178044]];
+const ACTIVE = data.stations.map(s => ALIAS[s[0]] ?? s[0]);
+const CLOSED_NOW = CLOSED.filter(c => !ACTIVE.includes(c[0]));
+export const STATION_NAMES = [...ACTIVE, ...CLOSED_NOW.map(c => c[0])];
+export const isClosed = (name: string) => CLOSED_NOW.some(c => c[0] === name);
 export const STATIONS_SORTED = [...STATION_NAMES].sort((a, b) => a.localeCompare(b, 'he'));
 const byName = new Map(STATION_NAMES.map((n, i) => [n, i]));
 export const stationIndex = (name: string) => byName.get(name) ?? -1;
 /** קואורדינטות התחנה (lat, lon) */
-export const stationCoord = (name: string): [number, number] | null => { const i = stationIndex(name); return i < 0 ? null : [data.stations[i][1], data.stations[i][2]]; };
+export const stationCoord = (name: string): [number, number] | null => {
+  const i = stationIndex(name); if (i < 0) return null;
+  const r = data.stations[i] ?? CLOSED_NOW[i - data.stations.length];
+  return r ? [r[1], r[2]] : null;
+};
+
+// ---------- חיפוש תחנה ----------
+// מילים שאנשים מחפשים ולא מופיעות בשם הרשמי
+const KEYWORDS: Record<string, string> = {
+  'תל אביב סבידור מרכז': 'ארלוזורוב סבידור מרכזית תא תל-אביב',
+  'תל אביב השלום': 'עזריאלי השלום תא',
+  'תל אביב ההגנה': 'ההגנה תחנה מרכזית תא',
+  'תל אביב אוניברסיטה': 'אוניברסיטה אקספו גני התערוכה רמת אביב תא',
+  'נמל התעופה בן גוריון': 'נתבג נתב"ג נתב״ג שדה תעופה נמל תעופה בן גוריון',
+  'ראשון לציון משה דיין': 'רשלצ ראשלצ ראשון לציון',
+  'ראשונים': 'ראשון לציון הראשונים רשלצ ראשלצ',
+  'כפר יהושע': 'יקנעם יוקנעם',
+  'כפר ברוך': 'מגדל העמק',
+  'סגולה': 'פתח תקווה פתח תקוה פ"ת',
+  'קרית אריה': 'פתח תקווה פתח תקוה פ"ת',
+  'מזכרת בתיה': 'עקרון',
+  'כפר סבא': 'נורדאו',
+  'באר שבע צפון': 'אוניברסיטה בן גוריון',
+  'חיפה מרכזית המפרץ': 'לב המפרץ',
+  'חוצות מפרץ': 'חיפה קריות',
+  'קרית חיים': 'חיפה קריות',
+  'קרית מוצקין': 'קריות',
+  'קיסריה פרדס חנה': 'פרדס חנה כרכור',
+  'ירושלים יצחק נבון': 'נבון מרכזית',
+  'ירושלים מלחה': 'מלחה קניון',
+  'ירושלים גן חיות': 'גן החיות התנכי',
+  'להבים רהט': 'רהט להבים',
+  'חולון וולפסון': 'וולפסון',
+};
+const norm = (s: string) => s.toLowerCase().replace(/קריי/g, 'קרי').replace(/תקוה/g, 'תקווה').replace(/[^\p{L}\p{N}]/gu, '');
+let hay: Map<string, string> | null = null;
+/** מחפש תחנה לפי שם, כינוי, כתיב (קריית/קרית, נתב״ג) או שם בשפה אחרת */
+export function searchStations(q: string, extra: (name: string) => string[] = () => []): string[] {
+  const words = q.trim().split(/\s+/).map(norm).filter(Boolean);
+  if (!words.length) return STATIONS_SORTED;
+  hay ??= new Map(STATIONS_SORTED.map(n => [n, norm([n, KEYWORDS[n] ?? '', ...extra(n)].join(' '))]));
+  const hit = STATIONS_SORTED.filter(n => words.every(w => hay!.get(n)!.includes(w)));
+  // קודם תחנות שהשם שלהן מתחיל במה שהוקלד
+  const rank = (n: string) => (isClosed(n) ? 2 : 0) + (norm(n).startsWith(words[0]) ? 0 : 1);
+  return hit.sort((a, b) => rank(a) - rank(b));
+}
 export const timetableInfo = { source: data.source, generated: data.generated, validFrom: data.validFrom, validTo: data.validTo };
 
 export const ymd = (d: Date) => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
@@ -68,6 +118,23 @@ export function findTrains(from: string, to: string, date: Date): Train[] {
     out.push({ id: `${no}@${ymd(date)}`, no, dep: flat[ia + 1], arr: flat[ib + 1], stops: (ib - ia) / 2 - 1, trip: i, date: ymd(date) });
   });
   return out.sort((x, y) => x.dep - y.dep);
+}
+
+/** אין רכבת ישירה? מחפש החלפה אחת: התחנה שדרכה מגיעים הכי מוקדם (לפחות 4 דק׳ להחלפה) */
+export function findTransfer(from: string, to: string, date: Date, after: number): { via: string; first: Train; second: Train } | null {
+  let best: { via: string; first: Train; second: Train } | null = null;
+  for (const via of STATION_NAMES) {
+    if (via === from || via === to || isClosed(via)) continue;
+    const legs1 = findTrains(from, via, date).filter(t => t.dep >= after);
+    if (!legs1.length) continue;
+    const legs2 = findTrains(via, to, date);
+    if (!legs2.length) continue;
+    for (const f of legs1.slice(0, 4)) {
+      const sec = legs2.find(t => t.dep >= f.arr + 4);
+      if (sec && (!best || sec.arr < best.second.arr || (sec.arr === best.second.arr && f.dep > best.first.dep))) best = { via, first: f, second: sec };
+    }
+  }
+  return best;
 }
 
 /** כל התחנות של הרכבת בין העלייה לירידה, עם שעות */
