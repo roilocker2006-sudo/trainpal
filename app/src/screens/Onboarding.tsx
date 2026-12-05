@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
-import { FlatList, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { FlatList, Pressable, View, useWindowDimensions } from 'react-native';
+import { Text } from '../T';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '../Icon';
 import { F, useT } from '../theme';
 import { IconName, tap } from '../ui';
 

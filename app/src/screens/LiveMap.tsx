@@ -4,8 +4,9 @@
 // לפני הפצה רחבה: לעבור לספק אריחים עם מפתח (למשל MapTiler) – השרת של OSM מיועד לשימוש קל בלבד.
 import { MAPTILER_KEY } from '../config';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { I18nManager, Image, Modal, PanResponder, Platform, Pressable, Text, View, useWindowDimensions } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { I18nManager, Image, Modal, PanResponder, Platform, Pressable, View, useWindowDimensions } from 'react-native';
+import { Text } from '../T';
+import { Ionicons } from '../Icon';
 import { Member, Trip } from '../useGroup';
 import { railSegments, stationCoord, trainStops, ymd } from '../timetable';
 import { useMyPos } from '../gps';

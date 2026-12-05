@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Modal, Pressable, ScrollView, Share, Text, View } from 'react-native';
+import { setVoice, speak } from '../voice';
+import { Animated, Easing, Modal, Pressable, ScrollView, Share, View } from 'react-native';
+import { Text } from '../T';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '../Icon';
 import { Saved } from '../store';
 import { Member, POKES, Poke, PokeKind, tripKey, useGroup } from '../useGroup';
 import { F, TA, useT } from '../theme';
@@ -9,6 +11,7 @@ import { Avatar, Btn, IconName, Pulse, Toast, TripFields, buzz, countdownText, m
 import { Departure, learnedPoints, savePoint, suggestCar, useDeparture } from '../gps';
 import { notify } from '../notify';
 import { inviteUrl } from '../invite';
+import { RTL, tr } from '../i18n';
 import { fmt, progress, trainStops } from '../timetable';
 import TrainTab from './Train';
 import { seatName } from './Car';
@@ -33,6 +36,7 @@ export default function MainScreen({ s, onChange, onReset }: { s: Saved; onChang
     return d.length ? d[d.length >> 1] : 0;
   }, [members, s.trip]);
   const prog = s.trip.train && stops.length ? progress(stops, +s.trip.train.split('@')[1], delay) : null;
+  useEffect(() => { setVoice(!!s.voice); }, [s.voice]);
   useEffect(() => { const t = setInterval(() => tick(x => x + 1), 30000); return () => clearInterval(t); }, []);
   useEffect(() => { if (poke) buzz(); }, [poke?.id]);
 
@@ -49,6 +53,7 @@ export default function MainScreen({ s, onChange, onReset }: { s: Saved; onChang
       setDepart({ ...d, suggest: suggestCar(pts, d.offset, d.acc) });
       buzz();
       notify('עליתם לרכבת 🚆', 'באיזה קרון אתם? לחיצה אחת לאישור');
+      speak('עליתם לרכבת! באיזה קרון אתם?');
     },
   });
   const confirmBoard = (car: number, last = false) => {
@@ -77,6 +82,7 @@ export default function MainScreen({ s, onChange, onReset }: { s: Saved; onChang
     if (!getOff || alerted.current === tk) return;
     alerted.current = tk; buzz();
     notify(`יורדים בתחנה הבאה 🔔`, `${short(s.trip.to)} בעוד כ-${Math.max(1, prog!.left)} דק׳. לא לשכוח כלום!`);
+    speak(`יורדים בתחנה הבאה – ${short(s.trip.to)}!`);
   }, [getOff, tk]);
   const [tab, setTab] = useState<Tab>('train');
   const [seen, setSeen] = useState(0);
@@ -89,6 +95,7 @@ export default function MainScreen({ s, onChange, onReset }: { s: Saved; onChang
     if (!f) return;
     if (f.kind === 'join' || f.kind === 'msg') buzz();
     if (s.notify && (f.kind === 'join' || f.kind === 'msg')) notify(f.kind === 'join' ? 'חבר עלה לרכבת 🚆' : 'הודעה חדשה', f.text);
+    if (f.kind === 'msg' || f.kind === 'join') speak(f.text);
   }, [feed[0]?.id]);
 
   const unread = tab === 'chat' ? 0 : messages.filter(m => m.from !== s.id).length - seen;
@@ -96,7 +103,7 @@ export default function MainScreen({ s, onChange, onReset }: { s: Saved; onChang
 
   const share = () => {
     const url = inviteUrl(s.group, s.name, s.trip);
-    const msg = `🚆 אני ב${s.trip.time ? `רכבת של ${s.trip.time} ` : 'רכבת '}מ${s.trip.from} ל${s.trip.to}. בואו נשב יחד!\nלחצו להצטרפות: ${url}`;
+    const msg = `🚆 ${tr('בואו נשב יחד ברכבת!')}\n${s.trip.time} · ${tr(s.trip.from)} ${RTL ? '←' : '→'} ${tr(s.trip.to)}\n${tr('לחצו להצטרפות:')} ${url}`;
     Share.share({ message: msg }).catch(() => {});
   };
   const openChat = (text?: string) => { if (text) setDraft(text); setTab('chat'); };

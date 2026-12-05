@@ -1,6 +1,7 @@
 // מסך מדיניות פרטיות ותנאי שימוש
-import { Linking, Modal, Pressable, ScrollView, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Linking, Modal, Pressable, ScrollView, View } from 'react-native';
+import { Text } from '../T';
+import { Ionicons } from '../Icon';
 import { CONTACT_URL, LEGAL_UPDATED, PRIVACY, TERMS } from '../legal';
 import { useT } from '../theme';
 

@@ -1,6 +1,8 @@
+import { canSpeak, speak, stopSpeaking, unlockSpeech } from '../voice';
 import { useState } from 'react';
-import { Alert, Linking, Platform, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Alert, Linking, Platform, Pressable, ScrollView, Switch, View } from 'react-native';
+import { Text, TextInput } from '../T';
+import { Ionicons } from '../Icon';
 import { COLORS } from '../config';
 import { Saved } from '../store';
 import { useIsDemo } from '../live';
@@ -9,6 +11,7 @@ import { Avatar, Chip, EMOJIS, NEEDS, short, tap } from '../ui';
 import { askPermission } from '../notify';
 import LocationCard from './LocationCard';
 import Legal from './Legal';
+import { LANG, LANGS, setLang, tr } from '../i18n';
 import { CONTACT_URL } from '../legal';
 import { supabase } from '../useGroup';
 import { VERSION } from '../config';
@@ -28,8 +31,8 @@ export default function ProfileTab({ s, onChange, share, leave, reset }: { s: Sa
   const wipe = () => {
     const go = () => { tap(); reset(); };
     const q = 'למחוק את כל הנתונים שלך מהמכשיר? (שם, קבוצה, מסלולים וסטטיסטיקות)';
-    if (Platform.OS === 'web') { if (typeof window !== 'undefined' && window.confirm(q)) go(); }
-    else Alert.alert('מחיקת הנתונים', q, [{ text: 'ביטול', style: 'cancel' }, { text: 'למחוק', style: 'destructive', onPress: go }]);
+    if (Platform.OS === 'web') { if (typeof window !== 'undefined' && window.confirm(tr(q))) go(); }
+    else Alert.alert(tr('מחיקת הנתונים'), tr(q), [{ text: tr('ביטול'), style: 'cancel' }, { text: tr('למחוק'), style: 'destructive', onPress: go }]);
   };
   const { st, C } = useT();
   const isDemo = useIsDemo(s.group);
@@ -125,6 +128,14 @@ export default function ProfileTab({ s, onChange, share, leave, reset }: { s: Sa
         ))}
       </View>
 
+      {/* שפה */}
+      <View style={st.card}>
+        <Text style={st.h3}>שפה · Language</Text>
+        <View style={[st.row, { gap: 8, marginTop: 12, flexWrap: 'wrap' }]}>
+          {LANGS.map(l => <Chip key={l.v} label={l.label} on={LANG === l.v} onPress={() => l.v !== LANG && setLang(l.v)} />)}
+        </View>
+      </View>
+
       {/* נגישות */}
       <View style={st.card}>
         <Text style={st.h3}>נגישות</Text>
@@ -145,6 +156,20 @@ export default function ProfileTab({ s, onChange, share, leave, reset }: { s: Sa
             onValueChange={async v => { if (v) await askPermission(); onChange({ ...s, notify: v }); }} />
         </View>
       </View>
+
+      {/* קול */}
+      {canSpeak && (
+        <View style={st.card}>
+          <View style={st.between}>
+            <View style={{ flex: 1 }}>
+              <Text style={st.h3}>🔊 הקראה קולית</Text>
+              <Text style={[st.hint, { marginTop: 4 }]}>האפליקציה תגיד בקול מתי לרדת, מתי עליתם, והודעות מהחברים – בשפה שבחרתם</Text>
+            </View>
+            <Switch value={!!s.voice} trackColor={{ true: C.teal, false: C.off }} thumbColor="#fff"
+              onValueChange={v => { if (v) { unlockSpeech(); speak('הקראה קולית פועלת', true); } else stopSpeaking(); onChange({ ...s, voice: v }); }} />
+          </View>
+        </View>
+      )}
 
       <LocationCard on={!!s.gps} onChange={v => onChange({ ...s, gps: v })} />
 

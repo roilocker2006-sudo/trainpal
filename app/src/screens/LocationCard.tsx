@@ -1,7 +1,8 @@
 // כרטיס הסבר + הרשאת מיקום. המיקום משמש רק לזיהוי עלייה לרכבת ולהצעת קרון.
 import { useState } from 'react';
-import { Platform, Switch, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Platform, Switch, View } from 'react-native';
+import { Text } from '../T';
+import { Ionicons } from '../Icon';
 import { askLocation } from '../gps';
 import { useT } from '../theme';
 

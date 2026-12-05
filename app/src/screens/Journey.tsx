@@ -1,12 +1,15 @@
 // "מהדלת עד הכיסא": לפני שעולים – מתי לצאת, איפה לעמוד על הרציף, לאיזה קרון לעלות ואיפה לשבת.
 // הקרון נבחר לפי: חבר שמזמין > איפה החברים > הקרון הכי פנוי לפי נוסעים > מה שבדרך כלל פנוי.
 import { useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Pressable, View } from 'react-native';
+import { Text } from '../T';
+import { Ionicons } from '../Icon';
 import { CAR_LEN, Point, alongTrack, carStop, learnedPoints, useMyPos } from '../gps';
 import { tagInfo } from '../crowd';
 import { F, useT } from '../theme';
 import { short, tap } from '../ui';
+import { canSpeak, speak } from '../voice';
+import { tr } from '../i18n';
 
 export type Pick = { car: number; why: string; sure: boolean } | null;
 type Props = {
@@ -72,6 +75,12 @@ export default function Journey({ from, next, cars, pick, where, gps, when, dela
           <Text style={[st.h3, { fontSize: 22, marginTop: 2 }]}>{target ? `עולים לקרון ${target}` : 'בוחרים קרון'}</Text>
           {!!pick?.why && <Text style={st.hint}>{pick.why}</Text>}
         </View>
+        {canSpeak && (
+          <Pressable onPress={() => { tap(); speak([target ? `עולים לקרון ${target}` : 'בוחרים קרון', when, stand, seat].map(x => tr(x)).join('. '), true); }} hitSlop={8}
+            accessibilityLabel="הקראה" style={({ pressed }) => [{ width: 40, height: 40, borderRadius: 20, backgroundColor: C.tealSoft, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: .7 }]}>
+            <Ionicons name="volume-high" size={20} color={C.teal} />
+          </Pressable>
+        )}
         {!!target && (
           <View style={{ width: 58, height: 58, borderRadius: 16, backgroundColor: C.coral, alignItems: 'center', justifyContent: 'center' }}>
             <Text style={{ fontFamily: F.x, fontSize: 28, color: '#fff' }}>{target}</Text>

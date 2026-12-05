@@ -1,6 +1,8 @@
+import { tr } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Modal, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Animated, Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Text, TextInput } from '../T';
+import { Ionicons } from '../Icon';
 import { Saved } from '../store';
 import { FeedItem, Floor, Member, tripKey } from '../useGroup';
 import { useIsDemo } from '../live';
@@ -447,7 +449,7 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
             return (
               <View key={m.id} style={st.noteRow}>
                 <View style={[st.feedIcon, { backgroundColor: '#1d7cc4' }]}><Ionicons name={n.icon} size={14} color="#fff" /></View>
-                <Text style={[st.body, { flex: 1 }]}><Text style={st.bold}>{m.name}</Text> עם {n.label} · {m.last ? 'הקרון האחרון' : m.car ? `קרון ${m.car}` : 'בדרך'}</Text>
+                <Text style={[st.body, { flex: 1 }]}><Text style={st.bold}>{m.name}</Text> {tr(`עם ${n.label}`)} · {tr(m.last ? 'הקרון האחרון' : m.car ? `קרון ${m.car}` : 'בדרך')}</Text>
               </View>
             );
           })}

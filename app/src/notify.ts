@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 import { AppState, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 
@@ -21,7 +22,8 @@ export async function askPermission() {
   } catch { return (allowed = false); }
 }
 
-export async function notify(title: string, body: string) {
+export async function notify(title0: string, body0: string) {
+  const title = tr(title0), body = tr(body0);
   if (Platform.OS === 'web' || AppState.currentState === 'active') return;
   if (allowed === null) await askPermission();
   if (!allowed) return;

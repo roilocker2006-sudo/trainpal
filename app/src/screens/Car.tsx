@@ -1,8 +1,9 @@
 // מבט על קרון מבפנים: קומה עליונה / תחתונה, כל המושבים, ואיפה כל חבר יושב.
 // מספרי מושבים: U = עליונה, L = תחתונה, S = רכבת בקומה אחת · שורה · A/B/C/D (A,D ליד החלון)
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Text } from '../T';
+import { Ionicons } from '../Icon';
 import { Member, Floor } from '../useGroup';
 import { F, useT } from '../theme';
 import { Avatar, tap } from '../ui';

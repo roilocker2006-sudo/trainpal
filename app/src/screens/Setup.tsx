@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, I18nManager, KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, View } from 'react-native';
+import { Animated, Easing, I18nManager, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { Text, TextInput } from '../T';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '../Icon';
 import { COLORS, DEFAULT_CARS } from '../config';
 import { Saved, withDefaults } from '../store';
 import { Trip } from '../useGroup';
 import { useIsDemo } from '../live';
 import LocationCard from './LocationCard';
 import { Invite } from '../invite';
+import { LANG, LANGS, RTL, setLang } from '../i18n';
 import Legal from './Legal';
 import { VERSION } from '../config';
 import { guessTrip, nearestStation } from '../guess';
@@ -20,7 +22,7 @@ const newId = () => Math.random().toString(36).slice(2) + Date.now().toString(36
 
 function TrainArt() {
   const { st } = useT();
-  const x = useRef(new Animated.Value(I18nManager.isRTL ? 260 : -260)).current;
+  const x = useRef(new Animated.Value(RTL !== !!I18nManager.isRTL ? 260 : -260)).current;
   useEffect(() => { Animated.timing(x, { toValue: 0, duration: 1100, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(); }, []);
   const Wheels = () => (
     <View style={[st.row, { position: 'absolute', bottom: -7, left: 8, right: 8, justifyContent: 'space-between' }]}>
@@ -30,7 +32,7 @@ function TrainArt() {
   return (
     <View style={{ marginTop: 30 }}>
       <Animated.View style={[st.row, { alignItems: 'flex-end', gap: 5, alignSelf: 'center', transform: [{ translateX: x }] }]}>
-        <View style={[st.artLoco, { alignItems: I18nManager.isRTL ? 'flex-start' : 'flex-end' }]}><View style={st.artLocoWin} /><Wheels /></View>
+        <View style={[st.artLoco, { alignItems: RTL !== !!I18nManager.isRTL ? 'flex-end' : 'flex-start' }]}><View style={st.artLocoWin} /><Wheels /></View>
         {[0, 1, 2].map(i => (
           <View key={i} style={st.artCar}>
             <View style={[st.row, { gap: 4 }]}>
@@ -89,6 +91,13 @@ export default function SetupScreen({ initial, invite, onDone }: { initial: Save
           <View style={st.brandRow}>
             <View style={st.brandMark}><Ionicons name="location" size={18} color="#ff4d5a" /></View>
             <Text style={st.brand}>בקרון</Text>
+            <View style={{ flex: 1 }} />
+            {LANGS.map(l => (
+              <Pressable key={l.v} onPress={() => l.v !== LANG && setLang(l.v)} hitSlop={4}
+                style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10, backgroundColor: l.v === LANG ? 'rgba(255,255,255,.25)' : 'transparent' }}>
+                <Text style={{ color: '#fff', fontSize: 12, fontFamily: l.v === LANG ? F.b : F.r }}>{l.v === 'he' ? 'עב' : l.v === 'en' ? 'EN' : l.v === 'ar' ? 'ع' : 'RU'}</Text>
+              </Pressable>
+            ))}
           </View>
           <Text style={st.heroTitle}>הרכבת,{'\n'}מבפנים</Text>
           <Text style={st.heroSub}>לאיזה קרון לעלות, איפה לעמוד על הרציף, איפה יש מקום – ואיפה החברים שלך.</Text>

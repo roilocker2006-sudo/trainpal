@@ -1,10 +1,15 @@
 import { I18nManager, Platform, StyleSheet } from 'react-native';
 import { createContext, useContext } from 'react';
+import { RTL } from './i18n';
 
-// עברית: אם המכשיר כבר בכיוון ימין-לשמאל, React Native הופך לבד; אחרת אנחנו הופכים ידנית.
-export const ROW = I18nManager.isRTL ? 'row' : 'row-reverse';
-export const TA = I18nManager.isRTL ? 'left' : 'right';
-export const START = I18nManager.isRTL ? 'flex-start' : 'flex-end';
+// כיוון: עברית/ערבית מימין לשמאל, אנגלית/רוסית משמאל לימין.
+// אם המכשיר כבר הופך לבד (I18nManager.isRTL) – מתחשבים בזה; אחרת הופכים ידנית.
+const FLIP = !!I18nManager.isRTL;
+export const ROW = RTL === FLIP ? 'row' : 'row-reverse';
+export const TA = RTL !== FLIP ? 'right' : 'left';
+export const START = RTL !== FLIP ? 'flex-end' : 'flex-start';
+/** הצד ה"התחלתי" במיקום מוחלט (left/right) – ימין בעברית, שמאל באנגלית */
+export const SIDE_START = RTL !== FLIP ? 'right' : 'left';
 
 export const F = { r: 'Rubik_400Regular', m: 'Rubik_500Medium', b: 'Rubik_700Bold', x: 'Rubik_800ExtraBold' };
 

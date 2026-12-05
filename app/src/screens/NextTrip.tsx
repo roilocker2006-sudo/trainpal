@@ -1,7 +1,8 @@
 // "לאן עכשיו?" – כשהנסיעה נגמרה: לחיצה אחת לנסיעה הבאה (חזרה, מסלול קבוע, או מהתחנה שאני בה)
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Pressable, View } from 'react-native';
+import { Text } from '../T';
+import { Ionicons } from '../Icon';
 import { Trip } from '../useGroup';
 import { nextTrip } from '../timetable';
 import { guessTrip, nearestStation } from '../guess';

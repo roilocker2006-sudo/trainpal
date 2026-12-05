@@ -1,8 +1,9 @@
 // ספירת קרונות: עומדים על הרציף ולוחצים בכל פעם שעובר רווח בין קרונות.
 // כשהרכבת עוצרת – הקרון שמולכם הוא מספר הלחיצות + 1 (סופרים מהקרון הראשון בכיוון הנסיעה).
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Modal, Pressable, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Animated, Modal, Pressable, View } from 'react-native';
+import { Text } from '../T';
+import { Ionicons } from '../Icon';
 import { F, useT } from '../theme';
 import { buzz, tap } from '../ui';
 

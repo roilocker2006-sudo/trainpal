@@ -1,10 +1,11 @@
 // מפת הרכבת במבט מלמעלה: הקטר למעלה (כיוון הנסיעה), הקרונות אחד אחרי השני,
 // בכל קרון רואים את שורות המושבים ואיפה כל חבר יושב. לחיצה על קרון פותחת את המושבים.
 import { useEffect, useRef } from 'react';
-import { Animated, I18nManager, Pressable, Text, View, useWindowDimensions } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Animated, Pressable, View, useWindowDimensions } from 'react-native';
+import { Text } from '../T';
+import { Ionicons } from '../Icon';
 import { Member } from '../useGroup';
-import { F, ROW, useT } from '../theme';
+import { F, ROW, SIDE_START, useT } from '../theme';
 import { Avatar, PopIn, carLoad, loads, short, tap } from '../ui';
 import { SEAT_RE } from './Car';
 import { CarCrowd, Crowd, bestLoad, carTags, crowdText, tagInfo } from '../crowd';
@@ -13,7 +14,7 @@ const DECK_ROWS: Record<string, number> = { U: 12, L: 10, S: 16 };
 const ROWS = 9; // שורות מושבים שמצוירות בכל קרון (מוקטן)
 const COL: Record<string, number> = { A: 0, B: 1, C: 2, D: 3 };
 // מושב A בצד ההתחלה של השורה (ימין בעברית), כמו במסך המושבים
-const SIDE = I18nManager.isRTL ? 'left' : 'right';
+const SIDE = SIDE_START;
 
 type Props = {
   cars: number; unknown: boolean; myCar: number; meId: string; focus: number | null; to: string;

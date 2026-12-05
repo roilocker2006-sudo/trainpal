@@ -1,6 +1,8 @@
+import { t } from './i18n';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, FlatList, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Animated, FlatList, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Text, TextInput } from './T';
+import { Ionicons } from './Icon';
 import * as Haptics from 'expo-haptics';
 import { CAR_OPTIONS } from './config';
 import { STATIONS_SORTED as STATIONS, Train, findTrains, fmt, timetableInfo, ymd } from './timetable';
@@ -151,7 +153,7 @@ export function Avatar({ m, size, me, ring, badges }: { m: Pick<Member, 'name' |
       <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: m.color, alignItems: 'center', justifyContent: 'center', borderWidth: ring ? 2.5 : 0, borderColor: me ? C.coral : C.card }}>
         {m.emoji
           ? <Text style={{ fontSize: size * 0.5 }}>{m.emoji}</Text>
-          : <Text style={{ color: '#fff', fontFamily: F.b, fontSize: me ? size * 0.3 : size * 0.42 }}>{me ? 'אני' : m.name.slice(0, 1)}</Text>}
+          : <Text style={{ color: '#fff', fontFamily: F.b, fontSize: me ? size * 0.3 : size * 0.42 }}>{me ? 'אני' : [...t(m.name)][0]}</Text>}
       </View>
       {badges && m.seat ? (
         <View style={[st.miniBadge, { backgroundColor: C.green, top: -3, bottom: undefined, left: undefined, right: -3 }]}>
