@@ -3,7 +3,7 @@
 // אומר באיזו נקודה לאורך הרציף עליתם. מכל אישור של משתמש ("אני בקרון 4") האפליקציה לומדת
 // איפה כל קרון עוצר בתחנה הזו – וההצעות הולכות ומשתפרות.
 // פרטיות: לא שומרים קואורדינטות – רק מרחק במטרים מהתחנה לאורך המסילה, בלי שם.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { stationCoord } from './timetable';
@@ -25,6 +25,13 @@ export async function askLocation(): Promise<boolean> {
     const { status } = await L.requestForegroundPermissionsAsync();
     return status === 'granted';
   } catch { return false; }
+}
+
+/** המיקום שלי בזמן אמת (רק אם אישרו מיקום) – למפה */
+export function useMyPos(enabled: boolean) {
+  const [p, setP] = useState<Sample | null>(null);
+  useEffect(() => { if (!enabled) { setP(null); return; } return watch(setP); }, [enabled]);
+  return p;
 }
 
 function watch(onSample: (s: Sample) => void): () => void {

@@ -7,6 +7,9 @@ import { useIsDemo } from '../live';
 import CarView, { floorOfSeat, seatName } from './Car';
 import CountCars from './Count';
 import TrainMap from './TrainMap';
+import LiveMap from './LiveMap';
+import { askLocation } from '../gps';
+import { framed } from '../live';
 import { F, TA, useT } from '../theme';
 import { Avatar, Btn, DemoBadge, NEEDS, PopIn, carLoad, kindColor, kindIcon, hhmm, loads, minutesUntil, short, tap } from '../ui';
 
@@ -64,6 +67,10 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
     <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}>
       <View style={{ marginHorizontal: -16 }}>{header}</View>
       {isDemo && <View style={{ marginTop: 12 }}><DemoBadge /></View>}
+
+      {/* מפה חיה – איפה הרכבת, החברים ואני */}
+      <LiveMap trip={s.trip} gps={!!s.gps} people={onMyTrain} meId={s.id}
+        onGps={framed ? undefined : async () => { tap(); if (await askLocation()) onChange({ ...s, gps: true }); }} />
 
       {/* קרון מפגש – נפתח רק כשמישהו כבר ברכבת */}
       {showMeet && (
