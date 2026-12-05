@@ -43,8 +43,13 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
   const notes = onMyTrain.filter(m => m.note && m.id !== s.id);
   const needs = onMyTrain.filter(m => m.need && m.id !== s.id);
   const byCar = (n: number) => onMyTrain.filter(m => carOf(m) === n);
-  const pickCar = (n: number, approx = false) => { tap(); onChange({ ...s, car: n, last: false, approx, load: myCar === n ? s.load : 0, seatId: myCar === n ? s.seatId : '' }); };
-  const pickLast = () => { tap(); onChange({ ...s, last: true, car: cars, approx: false, load: myCar === cars ? s.load : 0, seatId: myCar === cars ? s.seatId : '' }); };
+  // עוד לא ברכבת? לפני שנכנסים לקרון – לוודא שבאמת עלו (ולא רק מסתכלים על המושבים)
+  const [confirm, setConfirm] = useState<{ n: number; last: boolean; go: () => void } | null>(null);
+  const guard = (n: number, last: boolean, go: () => void) => (inCar ? go() : setConfirm({ n, last, go }));
+  const pickCar = (n: number, approx = false) => guard(n, false, () => pickCar0(n, approx));
+  const pickLast = () => guard(cars, true, pickLast0);
+  const pickCar0 = (n: number, approx = false) => { tap(); onChange({ ...s, car: n, last: false, approx, load: myCar === n ? s.load : 0, seatId: myCar === n ? s.seatId : '' }); };
+  const pickLast0 = () => { tap(); onChange({ ...s, last: true, car: cars, approx: false, load: myCar === cars ? s.load : 0, seatId: myCar === cars ? s.seatId : '' }); };
   const double = s.double !== false;
   const tk = tripKey(s.trip);
   const board = (car: number | null, last = false) => onChange({ ...s, boarded: tk, ...(car ? { car, last, cars: last ? car : s.cars, approx: false, seatId: '' } : {}) });
@@ -254,7 +259,10 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
         </View>
       ) : (
       <View style={st.card}>
-        <Text style={st.h3}>כמה עמוס {s.last ? 'בקרון האחרון' : `בקרון ${s.car}`}?</Text>
+        <View style={st.between}>
+          <Text style={[st.h3, { flex: 1 }]}>כמה עמוס {s.last ? 'בקרון האחרון' : `בקרון ${s.car}`}?</Text>
+          <Pressable hitSlop={8} onPress={() => { tap(); onChange({ ...s, car: 0, last: false, seatId: '', load: 0, approx: false, boarded: '' }); }}><Text style={[st.hint, { color: C.coral, fontFamily: F.m }]}>אני לא ברכבת</Text></Pressable>
+        </View>
         <Text style={[st.hint, { marginTop: 4 }]}>הדיווח עוזר לחברים לבחור איפה לעלות</Text>
         <Pressable onPress={() => { tap(); setOpenCar(myCar); }} style={[st.empty, { borderStyle: 'solid', borderColor: s.seatId ? C.coral : C.line }]}>
           <Ionicons name="grid-outline" size={20} color={s.seatId ? C.coral : C.teal} />
@@ -366,11 +374,21 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
       </View>
       {openCar != null && (
         <CarView n={openCar} where={where(openCar, cars)} people={byCar(openCar)} meId={s.id} mySeat={s.seatId ?? ''} myCar={myCar} double={double}
-          onPick={seat => { const same = myCar === openCar && s.seatId === seat; const lastPick = openCar === cars && (s.last || anyLast) && unknown; onChange({ ...s, car: openCar, last: lastPick, approx: false, seatId: same ? '' : seat, floor: same ? s.floor : floorOfSeat(seat), load: myCar === openCar ? s.load : 0 }); }}
+          onPick={seat => guard(openCar, false, () => { const same = myCar === openCar && s.seatId === seat; const lastPick = openCar === cars && (s.last || anyLast) && unknown; onChange({ ...s, car: openCar, last: lastPick, approx: false, seatId: same ? '' : seat, floor: same ? s.floor : floorOfSeat(seat), load: myCar === openCar ? s.load : 0 }); })}
           onHere={() => { if (openCar === cars && unknown && anyLast) pickLast(); else pickCar(openCar); setOpenCar(null); }}
           onDouble={v => onChange({ ...s, double: v, floor: v ? s.floor : 0, seatId: '' })}
           onClose={() => setOpenCar(null)} />
       )}
+      <Modal visible={!!confirm} transparent animationType="fade" onRequestClose={() => setConfirm(null)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.5)', justifyContent: 'center', padding: 24 }}>
+          <View style={[st.card, { gap: 12, alignItems: 'stretch' }]}>
+            <Text style={[st.h1, { textAlign: 'center' }]}>עליתם לרכבת? 🚆</Text>
+            <Text style={[st.body, { textAlign: 'center', color: C.mut }]}>החברים יראו שאתם {confirm?.last ? 'בקרון האחרון' : `בקרון ${confirm?.n}`}</Text>
+            <Btn label={confirm?.last ? 'כן, אני בקרון האחרון' : `כן, אני בקרון ${confirm?.n}`} icon="checkmark" onPress={() => { const c = confirm; setConfirm(null); c?.go(); }} />
+            <Pressable onPress={() => setConfirm(null)} style={{ padding: 10, alignItems: 'center' }}><Text style={[st.body, { color: C.mut }]}>לא, רק מסתכל/ת</Text></Pressable>
+          </View>
+        </View>
+      </Modal>
       <CountCars visible={counting} onClose={() => setCounting(false)} onDone={(car, last) => { setCounting(false); board(car, last); }} />
       <Modal visible={askBoard} transparent animationType="fade" onRequestClose={() => onChange({ ...s, asked: tk })}>
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.5)', justifyContent: 'flex-end' }}>

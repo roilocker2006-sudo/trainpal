@@ -93,7 +93,7 @@ export default function SetupScreen({ initial, onDone }: { initial: Saved | null
           {!!err && <Text style={st.err}>{err}</Text>}
           <Btn label="עלינו לרכבת" icon="arrow-back" onPress={go} />
           <Text style={[st.hint, { textAlign: 'center', marginTop: 14 }]}>רק חברים עם קוד הקבוצה רואים אותך. דיווחי עומס נשמרים בלי שם.</Text>
-          <Text style={[st.hint, { textAlign: 'center', marginTop: 6, fontSize: 11 }]}>גרסה 1.3</Text>
+          <Text style={[st.hint, { textAlign: 'center', marginTop: 6, fontSize: 11 }]}>גרסה 1.4</Text>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

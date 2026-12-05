@@ -13,13 +13,13 @@ export type Saved = {
 export type Stats = { trips: number; minutes: number; friends: string[]; cars: Record<string, number> };
 
 const KEY = 'karon';
-const defaults = { emoji: '', seat: false, joinedAt: Date.now(), stats: { trips: 0, minutes: 0, friends: [], cars: {} } as Stats, load: 0, floor: 0 as Floor, need: '' as Need, cars: DEFAULT_CARS, favorites: [] as Trip[], notify: true, note: '', car: 0, v: 2 };
+const defaults = { emoji: '', seat: false, joinedAt: Date.now(), stats: { trips: 0, minutes: 0, friends: [], cars: {} } as Stats, load: 0, floor: 0 as Floor, need: '' as Need, cars: DEFAULT_CARS, favorites: [] as Trip[], notify: true, note: '', car: 0, v: 3 };
 
 export async function loadSaved(): Promise<Saved | null> {
   try { const v = await AsyncStorage.getItem(KEY); if (!v) return null;
     const s = { ...defaults, ...JSON.parse(v) };
     // גרסה ישנה: כולם התחילו ב"קרון 1" גם לפני שעלו. מעכשיו – עד שעולים, לא בקרון
-    return s.v === 2 ? s : { ...s, car: 0, last: false, seatId: '', approx: false, v: 2 }; } catch { return null; }
+    return s.v === 3 ? s : { ...s, car: 0, last: false, seatId: '', approx: false, v: 3 }; } catch { return null; }
 }
 export function persist(s: Saved | null) {
   (s ? AsyncStorage.setItem(KEY, JSON.stringify(s)) : AsyncStorage.removeItem(KEY)).catch(() => {});

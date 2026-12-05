@@ -97,3 +97,62 @@ export function progress(stops: { name: string; min: number }[], trainDate: numb
   const i = stops.findIndex(s => s.min > t);
   return { state: 'riding' as const, next: stops[i], prev: stops[i - 1], left: last.min - t, pct: (t - stops[0].min) / (last.min - stops[0].min) };
 }
+
+// ---------- מסלול על המסילה ----------
+// אין לנו את צורת המסילה, אבל יש את כל התחנות שבדרך: שתי תחנות "שכנות" אם רכבת כלשהי עוצרת בהן ברצף.
+// בין שתי תחנות של הרכבת שלכם עוברים דרך התחנות השכנות (גם אלה שהרכבת לא עוצרת בהן) – וכך הקו צמוד למסילה.
+let adj: Map<number, Set<number>> | null = null;
+const km = (a: number, b: number) => {
+  const A = data.stations[a], B = data.stations[b];
+  const dy = (A[1] - B[1]) * 110.54, dx = (A[2] - B[2]) * 111.32 * Math.cos((A[1] * Math.PI) / 180);
+  return Math.hypot(dx, dy);
+};
+function graph() {
+  if (adj) return adj;
+  adj = new Map();
+  for (const [, , flat] of data.trips) for (let k = 2; k < flat.length; k += 2) {
+    const a = flat[k - 2], b = flat[k];
+    if (a === b) continue;
+    if (!adj.has(a)) adj.set(a, new Set()); if (!adj.has(b)) adj.set(b, new Set());
+    adj.get(a)!.add(b); adj.get(b)!.add(a);
+  }
+  // רכבות מהירות "מדלגות" על תחנות: מוחקים קשת a–b אם יש דרך דרך תחנות אחרות שכמעט לא ארוכה יותר
+  const edges: [number, number][] = [];
+  for (const [a, s] of adj) for (const b of s) if (a < b) edges.push([a, b]);
+  edges.sort((x, y) => km(y[0], y[1]) - km(x[0], x[1])); // קודם הארוכות
+  for (const [a, b] of edges) {
+    adj.get(a)!.delete(b); adj.get(b)!.delete(a);
+    const d = shortest(adj, a, b);
+    if (!(d && d.len <= km(a, b) * 1.2 + 1)) { adj.get(a)!.add(b); adj.get(b)!.add(a); }
+  }
+  return adj;
+}
+function shortest(g: Map<number, Set<number>>, a: number, b: number) {
+  const dist = new Map<number, number>([[a, 0]]), prev = new Map<number, number>(), done = new Set<number>();
+  while (true) {
+    let u = -1, best = Infinity;
+    for (const [n, d] of dist) if (!done.has(n) && d < best) { best = d; u = n; }
+    if (u < 0) return null;
+    if (u === b) break;
+    done.add(u);
+    for (const v of g.get(u) ?? []) { const nd = best + km(u, v); if (nd < (dist.get(v) ?? Infinity)) { dist.set(v, nd); prev.set(v, u); } }
+  }
+  const path = [b];
+  while (path[0] !== a) path.unshift(prev.get(path[0])!);
+  return { path, len: dist.get(b)! };
+}
+/** התחנות שבדרך בין שתי תחנות (כולל שתיהן), לפי הדרך הכי קצרה ברשת המסילות */
+function between(a: number, b: number): number[] {
+  const r = shortest(graph(), a, b);
+  // אם המעקף ארוך בהרבה מהקו הישר – כנראה אין חיבור אמיתי; עדיף קו ישר
+  return r && r.len <= km(a, b) * 1.6 + 3 ? r.path : [a, b];
+}
+/** לכל קטע בין שתי תחנות עצירה – הנקודות לאורך המסילה */
+export function railSegments(names: string[]): [number, number][][] {
+  const idx = names.map(stationIndex);
+  return idx.slice(1).map((b, i) => {
+    const a = idx[i];
+    if (a < 0 || b < 0) return [];
+    return between(a, b).map(s => [data.stations[s][1], data.stations[s][2]] as [number, number]);
+  });
+}
