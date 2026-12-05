@@ -7,6 +7,7 @@ import { Member } from '../useGroup';
 import { F, ROW, useT } from '../theme';
 import { Avatar, PopIn, carLoad, loads, short, tap } from '../ui';
 import { SEAT_RE } from './Car';
+import { CarCrowd, Crowd, bestLoad, crowdText } from '../crowd';
 
 const DECK_ROWS: Record<string, number> = { U: 12, L: 10, S: 16 };
 const ROWS = 9; // שורות מושבים שמצוירות בכל קרון (מוקטן)
@@ -16,11 +17,11 @@ const SIDE = I18nManager.isRTL ? 'left' : 'right';
 
 type Props = {
   cars: number; unknown: boolean; myCar: number; meId: string; focus: number | null; to: string;
-  byCar: (n: number) => Member[]; where: (n: number) => string;
+  byCar: (n: number) => Member[]; where: (n: number) => string; crowd?: Crowd;
   onOpen: (n: number) => void; onCount: () => void;
 };
 
-export default function TrainMap({ cars, unknown, myCar, meId, focus, to, byCar, where, onOpen, onCount }: Props) {
+export default function TrainMap({ cars, unknown, myCar, meId, focus, to, byCar, where, crowd = {}, onOpen, onCount }: Props) {
   const { st, C } = useT();
   const { width } = useWindowDimensions();
   const W = Math.min(104, Math.max(80, Math.round((Math.min(width, 900) - 64) * 0.3))); // רוחב קרון
@@ -40,7 +41,7 @@ export default function TrainMap({ cars, unknown, myCar, meId, focus, to, byCar,
         <Text style={[st.hint, { flex: 1 }]}>קטר · הצד הקדמי</Text>
       </View>
       {Array.from({ length: cars }, (_, i) => i + 1).map(n => (
-        <CarRow key={n} n={n} W={W} H={H} people={byCar(n)} mine={myCar === n} meId={meId} focus={focus === n} pos={where(n)} onPress={() => { tap(); onOpen(n); }} />
+        <CarRow key={n} n={n} W={W} H={H} people={byCar(n)} crowd={crowd[n]} mine={myCar === n} meId={meId} focus={focus === n} pos={where(n)} onPress={() => { tap(); onOpen(n); }} />
       ))}
       {unknown && (
         <>
@@ -62,9 +63,11 @@ const Coupler = ({ W }: { W: number }) => {
   return <View style={{ flexDirection: ROW }}><View style={{ width: W, alignItems: 'center' }}><View style={{ width: 14, height: 10, backgroundColor: C.line, borderRadius: 3 }} /></View><View style={{ flex: 1 }} /></View>;
 };
 
-function CarRow({ n, W, H, people, mine, meId, focus, pos, onPress }: { n: number; W: number; H: number; people: Member[]; mine: boolean; meId: string; focus: boolean; pos: string; onPress: () => void }) {
+function CarRow({ n, W, H, people, crowd, mine, meId, focus, pos, onPress }: { n: number; W: number; H: number; people: Member[]; crowd?: CarCrowd; mine: boolean; meId: string; focus: boolean; pos: string; onPress: () => void }) {
   const { st, C } = useT();
-  const ld = loads(C).find(l => l.v === carLoad(people));
+  const best = bestLoad(carLoad(people), crowd);
+  const ld = best ? loads(C).find(l => l.v === best.v) : undefined;
+  const usual = best?.src === 'usual';
   const scale = useRef(new Animated.Value(1)).current;
   useEffect(() => {
     if (!focus) return;
@@ -91,7 +94,7 @@ function CarRow({ n, W, H, people, mine, meId, focus, pos, onPress }: { n: numbe
         <Pressable onPress={onPress} style={({ pressed }) => [st.rowC, { gap: 14, alignItems: 'center' }, pressed && { opacity: .85 }]}
           accessibilityLabel={`קרון ${n}, ${pos}, ${people.map(m => m.name).join(', ') || 'אין חברים'}${ld ? `, ${ld.label}` : ''}. לחצו לראות מושבים`}>
           {/* גוף הקרון מלמעלה */}
-          <View style={{ width: W, height: H, borderRadius: 16, backgroundColor: mine ? C.mineBg : C.tile, borderWidth: mine || focus ? 2.5 : 1.5, borderColor: mine ? C.coral : focus ? C.teal : ld ? ld.color : C.line, overflow: 'hidden' }}>
+          <View style={{ width: W, height: H, borderRadius: 16, backgroundColor: mine ? C.mineBg : C.tile, borderWidth: mine || focus ? 2.5 : 1.5, borderColor: mine ? C.coral : focus ? C.teal : ld ? ld.color : C.line, borderStyle: usual && !mine && !focus ? 'dashed' : 'solid', overflow: 'hidden' }}>
             {/* דלתות בשני הקצוות */}
             {[0, 1].map(e => (
               <View key={e} style={{ position: 'absolute', left: 0, right: 0, [e ? 'bottom' : 'top']: 0, height: top - 4, flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -100,7 +103,7 @@ function CarRow({ n, W, H, people, mine, meId, focus, pos, onPress }: { n: numbe
             ))}
             {/* מושבים */}
             {Array.from({ length: ROWS }, (_, r) => [0, 1, 2, 3].map(c => (
-              <View key={`${r}${c}`} style={{ position: 'absolute', [SIDE]: colX(c) + 1.5, top: top + r * rowH + 1.5, width: seatW - 3, height: rowH - 3, borderRadius: 4, backgroundColor: ld ? ld.color : C.off, opacity: ld ? 0.25 : 1 }} />
+              <View key={`${r}${c}`} style={{ position: 'absolute', [SIDE]: colX(c) + 1.5, top: top + r * rowH + 1.5, width: seatW - 3, height: rowH - 3, borderRadius: 4, backgroundColor: ld ? ld.color : C.off, opacity: ld ? (usual ? 0.14 : 0.25) : 1 }} />
             )))}
             {/* חברים במושבים */}
             {seated.map(p => {
@@ -132,9 +135,10 @@ function CarRow({ n, W, H, people, mine, meId, focus, pos, onPress }: { n: numbe
             {ld && (
               <View style={[st.rowC, { gap: 6 }]}>
                 <View style={[st.row, { gap: 3 }]}>{[1, 2, 3].map(i => <View key={i} style={[st.meter, { width: 14, backgroundColor: ld.v >= i ? ld.color : C.off }]} />)}</View>
-                <Text style={[st.meterText, { color: ld.color, marginTop: 0 }]}>{ld.label}</Text>
+                <Text style={[st.meterText, { color: ld.color, marginTop: 0 }]}>{usual ? `בד"כ ${ld.label}` : ld.label}</Text>
               </View>
             )}
+            {best && best.src !== 'friends' && <Text style={[st.hint, { fontSize: 11 }]}>{crowdText(crowd)}</Text>}
             {friendNext && <Text style={[st.hint, { color: C.green, fontFamily: F.m }]}>💺 יש מקום ליד חבר</Text>}
             <Text style={[st.hint, { color: C.teal, fontFamily: F.m }]}>לראות מושבים ←</Text>
           </View>

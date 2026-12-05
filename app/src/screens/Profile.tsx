@@ -135,7 +135,7 @@ export default function ProfileTab({ s, onChange, share, leave }: { s: Saved; on
         </Text>
         {isDemo && <Text style={[st.hint, { marginTop: 10 }]}>האפליקציה במצב הדגמה. אף מידע לא נשלח לשרת.</Text>}
       </View>
-      <Text style={[st.hint, { textAlign: 'center', marginTop: 16 }]}>TrainPal · גרסה 1.6</Text>
+      <Text style={[st.hint, { textAlign: 'center', marginTop: 16 }]}>TrainPal · גרסה 1.7</Text>
     </ScrollView>
   );
 }

@@ -150,7 +150,10 @@ export function useGroup(groupCode: string | null, me: Member | null) {
     const k = `${tripKey(me)}|${me.car}|${me.load}`;
     if (me.load > 0 && me.car > 0 && k !== lastLoad.current) {
       lastLoad.current = k;
-      supabase!.from('load_reports').insert({ from_station: me.from, to_station: me.to, dep_time: me.time, car: me.car, load: me.load }).then(() => {}, () => {});
+      const row: Record<string, unknown> = { from_station: me.from, to_station: me.to, dep_time: me.time, car: me.car, load: me.load };
+      // עם מספר הרכבת (לעומס מכל הנוסעים); אם העמודה עוד לא נוספה בשרת – בלי
+      supabase!.from('load_reports').insert(me.train ? { ...row, train: me.train } : row)
+        .then(({ error }) => { if (error && me.train) supabase!.from('load_reports').insert(row).then(() => {}, () => {}); }, () => {});
     }
   }, [me, apply]);
 

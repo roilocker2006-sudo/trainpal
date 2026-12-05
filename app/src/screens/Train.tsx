@@ -10,6 +10,7 @@ import TrainMap from './TrainMap';
 import LiveMap from './LiveMap';
 import PlatformGuide from './Platform';
 import { trainStops } from '../timetable';
+import { bestLoad, useCrowd } from '../crowd';
 import { askLocation } from '../gps';
 import { framed } from '../live';
 import { F, TA, useT } from '../theme';
@@ -75,8 +76,11 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
   const guideWho = byCar(guideCar).filter(m => m.id !== s.id).map(m => m.name).slice(0, 3);
 
   // המלצה: הקרון הכי פנוי לפי דיווחים
-  const reported = Array.from({ length: cars }, (_, i) => i + 1).map(n => ({ n, l: carLoad(byCar(n)) })).filter(x => x.l > 0);
-  const calm = reported.length >= 2 ? reported.reduce((a, b) => (b.l < a.l ? b : a)) : null;
+  // (חברים, ואם אין – דיווחים מכל הנוסעים, ואם אין – מה שקורה בדרך כלל ברכבת הזו)
+  const crowd = useCrowd(s.trip.train, isDemo);
+  const reported = Array.from({ length: cars }, (_, i) => i + 1).map(n => ({ n, b: bestLoad(carLoad(byCar(n)), crowd[n]) })).filter(x => x.b).map(x => ({ n: x.n, l: x.b!.v, src: x.b!.src }));
+  const calm = reported.length >= 2 && reported.some(x => x.l >= 2) ? reported.reduce((a, b) => (b.l < a.l ? b : a)) : null;
+  const crowdN = Object.values(crowd).reduce((a, c) => a + (c.now?.n ?? 0), 0);
 
   return (
     <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}>
@@ -172,7 +176,7 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
           </View>
         </View>
 
-        <TrainMap cars={cars} unknown={unknown} myCar={myCar} meId={s.id} focus={focus} to={s.trip.to} byCar={byCar} where={n => where(n, cars)}
+        <TrainMap cars={cars} unknown={unknown} myCar={myCar} meId={s.id} focus={focus} to={s.trip.to} byCar={byCar} crowd={crowd} where={n => where(n, cars)}
           onOpen={n => setOpenCar(n)} onCount={() => setCounting(true)} />
         <View style={{ height: 16 }} />
 
@@ -255,10 +259,10 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
         </View>
 
         {calm && calm.n !== myCar && (
-          <Pressable onPress={() => pickCar(calm.n)} style={[st.empty, { marginTop: 0, marginBottom: 14, borderStyle: 'solid', borderColor: C.green }]}>
+          <Pressable onPress={() => (inCar ? pickCar(calm.n) : (tap(), setOpenCar(calm.n)))} style={[st.empty, { marginTop: 0, marginBottom: 14, borderStyle: 'solid', borderColor: C.green }]}>
             <Ionicons name="sparkles" size={18} color={C.green} />
-            <Text style={[st.body, { flex: 1 }]}>לפי הדיווחים, <Text style={st.bold}>קרון {calm.n}</Text> הכי פנוי עכשיו</Text>
-            <Text style={[st.hint, { color: C.green, fontFamily: F.b }]}>לעבור</Text>
+            <Text style={[st.body, { flex: 1 }]}>{calm.src === 'usual' ? 'בדרך כלל ברכבת הזו' : 'לפי הדיווחים'}, <Text style={st.bold}>קרון {calm.n}</Text> הכי פנוי{calm.src === 'usual' ? '' : ' עכשיו'}</Text>
+            <Text style={[st.hint, { color: C.green, fontFamily: F.b }]}>{inCar ? 'לעבור' : 'לראות'}</Text>
           </Pressable>
         )}
 
