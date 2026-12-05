@@ -44,6 +44,8 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
   const needs = onMyTrain.filter(m => m.need && m.id !== s.id);
   const byCar = (n: number) => onMyTrain.filter(m => carOf(m) === n);
   // עוד לא ברכבת? לפני שנכנסים לקרון – לוודא שבאמת עלו (ולא רק מסתכלים על המושבים)
+  const [more, setMore] = useState(false);
+  const [allFeed, setAllFeed] = useState(false);
   const [confirm, setConfirm] = useState<{ n: number; last: boolean; go: () => void } | null>(null);
   const guard = (n: number, last: boolean, go: () => void) => (inCar ? go() : setConfirm({ n, last, go }));
   const pickCar = (n: number, approx = false) => guard(n, false, () => pickCar0(n, approx));
@@ -263,7 +265,6 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
           <Text style={[st.h3, { flex: 1 }]}>כמה עמוס {s.last ? 'בקרון האחרון' : `בקרון ${s.car}`}?</Text>
           <Pressable hitSlop={8} onPress={() => { tap(); onChange({ ...s, car: 0, last: false, seatId: '', load: 0, approx: false, boarded: '' }); }}><Text style={[st.hint, { color: C.coral, fontFamily: F.m }]}>אני לא ברכבת</Text></Pressable>
         </View>
-        <Text style={[st.hint, { marginTop: 4 }]}>הדיווח עוזר לחברים לבחור איפה לעלות</Text>
         <Pressable onPress={() => { tap(); setOpenCar(myCar); }} style={[st.empty, { borderStyle: 'solid', borderColor: s.seatId ? C.coral : C.line }]}>
           <Ionicons name="grid-outline" size={20} color={s.seatId ? C.coral : C.teal} />
           <View style={{ flex: 1 }}>
@@ -285,6 +286,11 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
           })}
         </View>
 
+        <Pressable onPress={() => { tap(); setMore(!more); }} style={[st.rowC, { gap: 6, marginTop: 14, alignSelf: 'flex-start' }]} hitSlop={8}>
+          <Ionicons name={more ? 'chevron-up' : 'chevron-down'} size={16} color={C.teal} />
+          <Text style={[st.hint, { color: C.teal, fontFamily: F.m }]}>{more ? 'פחות' : 'עוד: קומה, מקום פנוי, הערה'}{!more && (s.seat || s.note) ? ' •' : ''}</Text>
+        </Pressable>
+        {more && <>
         <Text style={st.label}>קומה</Text>
         <View style={[st.row, { gap: 8 }]}>
           {([[0, 'רכבת רגילה', 'remove'], [1, 'תחתונה', 'arrow-down'], [2, 'עליונה', 'arrow-up']] as [Floor, string, keyof typeof Ionicons.glyphMap][]).map(([v, label, icon]) => {
@@ -317,6 +323,7 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
           <Text style={[st.body, { flex: 1 }]}>להזמין את כולם לקרון שלי</Text>
           <Ionicons name="chevron-back" size={18} color={C.mut} />
         </Pressable>
+        </>}
         {notes.map(m => (
           <View key={m.id} style={st.noteRow}>
             <Avatar m={m} size={30} />
@@ -357,7 +364,7 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
       <View style={st.card}>
         <Text style={[st.h3, { marginBottom: 12 }]}>מה קורה</Text>
         {feed.length === 0 ? <Text style={st.hint}>כאן יופיע כל חבר שמתחבר, עובר קרון או כותב.</Text> :
-          feed.slice(0, 10).map((f, i, arr) => (
+          feed.slice(0, allFeed ? 10 : 3).map((f, i, arr) => (
             <View key={f.id} style={[st.row, { gap: 12 }]}>
               <View style={{ alignItems: 'center' }}>
                 <View style={[st.feedIcon, { backgroundColor: kindColor(f.kind, C) }]}>
@@ -371,6 +378,11 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
               </View>
             </View>
           ))}
+        {feed.length > 3 && (
+          <Pressable onPress={() => { tap(); setAllFeed(!allFeed); }} hitSlop={8} style={{ alignSelf: 'flex-start' }}>
+            <Text style={[st.hint, { color: C.teal, fontFamily: F.m }]}>{allFeed ? 'פחות' : `עוד ${Math.min(feed.length, 10) - 3}`}</Text>
+          </Pressable>
+        )}
       </View>
       {openCar != null && (
         <CarView n={openCar} where={where(openCar, cars)} people={byCar(openCar)} meId={s.id} mySeat={s.seatId ?? ''} myCar={myCar} double={double}

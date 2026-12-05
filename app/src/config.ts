@@ -3,6 +3,8 @@
 export const SUPABASE_URL = 'https://rwvupotlfhcdnglcfpdf.supabase.co';
 export const SUPABASE_ANON_KEY = 'sb_publishable_M1JLZzGGcrZuE164o0BI1w_uvNEz7wA'; // מפתח ציבורי – בטוח להיות בתוך האפליקציה
 
+// הכתובת הציבורית של האפליקציה – לקישורי הזמנה מהאפליקציה בטלפון
+export const WEB_URL = 'https://raw.githack.com/roilocker2006-sudo/trainpal/main/index.html';
 export const DEFAULT_CARS = 0; // 0 = לא יודעים – האפליקציה לומדת מהחברים
 export const CAR_OPTIONS = [0, 3, 4, 5, 6, 8, 10, 12];
 

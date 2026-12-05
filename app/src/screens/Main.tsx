@@ -8,6 +8,7 @@ import { F, TA, useT } from '../theme';
 import { Avatar, Btn, IconName, Pulse, Toast, TripFields, buzz, countdownText, minutesUntil, short, tap } from '../ui';
 import { Departure, learnedPoints, savePoint, suggestCar, useDeparture } from '../gps';
 import { notify } from '../notify';
+import { inviteUrl } from '../invite';
 import { fmt, progress, trainStops } from '../timetable';
 import TrainTab from './Train';
 import { seatName } from './Car';
@@ -81,7 +82,11 @@ export default function MainScreen({ s, onChange }: { s: Saved; onChange: (s: Sa
   const unread = tab === 'chat' ? 0 : messages.filter(m => m.from !== s.id).length - seen;
   useEffect(() => { if (tab === 'chat') setSeen(messages.filter(m => m.from !== s.id).length); }, [tab, messages.length]);
 
-  const share = () => Share.share({ message: `מצטרפים אליי ברכבת? פתחו את TrainPal והזינו את הקוד ${s.group}` }).catch(() => {});
+  const share = () => {
+    const url = inviteUrl(s.group, s.name, s.trip);
+    const msg = `🚆 אני ב${s.trip.time ? `רכבת של ${s.trip.time} ` : 'רכבת '}מ${s.trip.from} ל${s.trip.to}. בואו נשב יחד!\nלחצו להצטרפות: ${url}`;
+    Share.share({ message: msg }).catch(() => {});
+  };
   const openChat = (text?: string) => { if (text) setDraft(text); setTab('chat'); };
 
   const header = (

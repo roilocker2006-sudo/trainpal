@@ -7,6 +7,9 @@ import { Saved, withDefaults } from '../store';
 import { Trip } from '../useGroup';
 import { useIsDemo } from '../live';
 import LocationCard from './LocationCard';
+import { Invite } from '../invite';
+import { guessTrip, nearestStation } from '../guess';
+import { Pressable } from 'react-native';
 import { TA, useT } from '../theme';
 import { Btn, DemoBadge, Field, IconName, TripFields, buzz, nowHM } from '../ui';
 
@@ -40,18 +43,31 @@ function TrainArt() {
   );
 }
 
-export default function SetupScreen({ initial, onDone }: { initial: Saved | null; onDone: (s: Saved) => void }) {
+export default function SetupScreen({ initial, invite, onDone }: { initial: Saved | null; invite?: Invite | null; onDone: (s: Saved) => void }) {
   const { st, C } = useT();
   const isDemo = useIsDemo();
   const [name, setName] = useState(initial?.name ?? '');
-  const [group, setGroup] = useState(initial?.group || '');
-  const [trip, setTrip] = useState<Trip>(initial?.trip ?? { from: 'חיפה מרכז השמונה', to: 'תל אביב סבידור מרכז', time: nowHM() });
+  const [group, setGroup] = useState(invite?.group || initial?.group || '');
+  const [trip, setTrip] = useState<Trip>(invite?.trip ?? initial?.trip ?? { from: 'חיפה מרכז השמונה', to: 'תל אביב סבידור מרכז', time: nowHM() });
   const [cars, setCars] = useState(initial?.cars ?? DEFAULT_CARS);
   const [err, setErr] = useState('');
+  const [editTrip, setEditTrip] = useState(!invite?.trip);
+  // "אני בתחנה": התחנה הקרובה לפי המיקום, והיעד לפי המסלולים הקבועים
+  const [finding, setFinding] = useState('');
+  const findMe = async () => {
+    buzz(); setFinding('מחפש/ת את התחנה הקרובה…');
+    const r = await nearestStation();
+    if (r === 'denied') return setFinding('צריך לאשר מיקום כדי למצוא את התחנה');
+    if (!r) return setFinding('לא נמצאה תחנה ב-3 ק"מ ממך');
+    const g = guessTrip(r.name, initial?.favorites ?? [], initial?.trip);
+    setTrip({ ...g, to: g.to || (trip.to !== r.name ? trip.to : '') });
+    setFinding(`נמצאה: ${r.name}${g.to ? '' : ' · בחרו לאן נוסעים'}`);
+  };
 
   const [gps, setGps] = useState(initial?.gps ?? false);
   const go = () => {
     if (!name.trim()) return setErr('איך קוראים לך?');
+    if (!trip.to) return setErr('לאן נוסעים?');
     if (trip.from === trip.to) return setErr('תחנת היציאה והיעד זהות');
     if (!/^\d{1,2}:\d{2}$/.test(trip.time)) return setErr('שעה בפורמט 08:15');
     buzz();
@@ -82,18 +98,43 @@ export default function SetupScreen({ initial, onDone }: { initial: Saved | null
 
         <View style={[st.card, { marginTop: -30, marginHorizontal: 16 }]}>
           {isDemo && <DemoBadge />}
+          {!!invite && (
+            <View style={[st.rowC, { gap: 10, backgroundColor: C.tealSoft, borderRadius: 14, padding: 12, marginBottom: 4 }]}>
+              <Text style={{ fontSize: 24 }}>🎉</Text>
+              <Text style={[st.body, st.bold, { flex: 1 }]}>{invite.by ? `${invite.by} הזמין/ה אותך לרכבת` : 'הוזמנת לקבוצה'}. רק כתבו שם ולחצו הצטרפות.</Text>
+            </View>
+          )}
           <Field icon="person-outline" label="השם שלך">
             <TextInput style={st.inputText} value={name} onChangeText={setName} placeholder="למשל: דנה" placeholderTextColor={C.mut} textAlign={TA} maxLength={20} />
           </Field>
-          <Field icon="people-outline" label="קוד קבוצה" hint="קיבלתם קוד מחבר? הזינו אותו. אחרת נפתח קבוצה חדשה. רוצים לנסות עם חברים מדומים? כתבו DEMO.">
+          {!invite && <Field icon="people-outline" label="קוד קבוצה" hint="קיבלתם קוד מחבר? הזינו אותו. אחרת נפתח קבוצה חדשה. רוצים לנסות עם חברים מדומים? כתבו DEMO.">
             <TextInput style={[st.inputText, { letterSpacing: 2 }]} value={group} onChangeText={setGroup} placeholder="ABC12" placeholderTextColor={C.mut} autoCapitalize="characters" textAlign={TA} maxLength={8} />
-          </Field>
-          <TripFields trip={trip} onChange={setTrip} favorites={initial?.favorites} cars={cars} onCars={setCars} />
+          </Field>}
+          {editTrip ? (
+            <>
+              <Pressable onPress={findMe} style={[st.rowC, { gap: 10, marginTop: 16, padding: 12, borderRadius: 14, borderWidth: 1.5, borderColor: C.teal, backgroundColor: C.tealSoft }]}>
+                <Ionicons name="locate" size={20} color={C.teal} />
+                <View style={{ flex: 1 }}>
+                  <Text style={[st.body, st.bold]}>אני בתחנה – למלא לבד</Text>
+                  <Text style={st.hint}>{finding || 'נמצא את התחנה הקרובה ואת הרכבת הבאה'}</Text>
+                </View>
+              </Pressable>
+              <TripFields trip={trip} onChange={setTrip} favorites={initial?.favorites} cars={cars} onCars={setCars} />
+            </>
+          ) : (
+            <Pressable onPress={() => setEditTrip(true)} style={[st.rowC, { gap: 10, marginTop: 16, padding: 14, borderRadius: 14, borderWidth: 1.5, borderColor: C.line }]}>
+              <Ionicons name="train" size={22} color={C.teal} />
+              <View style={{ flex: 1 }}>
+                <Text style={[st.body, st.bold]}>{trip.time} · {trip.from} ← {trip.to}</Text>
+                <Text style={st.hint}>הרכבת של {invite?.by || 'החבר'} · לחצו כדי לשנות</Text>
+              </View>
+            </Pressable>
+          )}
           <LocationCard on={gps} onChange={setGps} card={false} />
           {!!err && <Text style={st.err}>{err}</Text>}
-          <Btn label="עלינו לרכבת" icon="arrow-back" onPress={go} />
+          <Btn label={invite ? 'הצטרפות' : 'עלינו לרכבת'} icon="arrow-back" onPress={go} />
           <Text style={[st.hint, { textAlign: 'center', marginTop: 14 }]}>רק חברים עם קוד הקבוצה רואים אותך. דיווחי עומס נשמרים בלי שם.</Text>
-          <Text style={[st.hint, { textAlign: 'center', marginTop: 6, fontSize: 11 }]}>גרסה 1.4</Text>
+          <Text style={[st.hint, { textAlign: 'center', marginTop: 6, fontSize: 11 }]}>גרסה 1.5</Text>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
