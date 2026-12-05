@@ -103,12 +103,12 @@ export function TripFields({ trip, onChange, favorites = [], cars, onCars }: {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[st.row, { gap: 8 }]}>
           {favorites.map(f => (
             <Chip key={`${f.from}|${f.to}`} icon="star" label={`${short(f.from)} ← ${short(f.to)}`} on={f.from === trip.from && f.to === trip.to}
-              onPress={() => onChange({ ...trip, from: f.from, to: f.to, train: undefined, arr: undefined })} />
+              onPress={() => onChange({ ...trip, from: f.from, to: f.to, train: undefined, arr: undefined, then: undefined })} />
           ))}
         </ScrollView>
       </>}
       <Field icon="radio-button-on" label="מתחנה" onPress={() => setPick('from')}><Text style={st.inputText}>{trip.from}</Text></Field>
-      <Pressable onPress={() => { tap(); onChange({ ...trip, from: trip.to, to: trip.from, train: undefined, arr: undefined }); }} style={{ alignSelf: 'center', marginTop: 10, marginBottom: -6 }} accessibilityLabel="החלפת כיוון">
+      <Pressable onPress={() => { tap(); onChange({ ...trip, from: trip.to, to: trip.from, train: undefined, arr: undefined, then: undefined }); }} style={{ alignSelf: 'center', marginTop: 10, marginBottom: -6 }} accessibilityLabel="החלפת כיוון">
         <View style={[st.chip, { minHeight: 32 }]}><Ionicons name="swap-vertical" size={16} color={C.teal} /><Text style={st.chipText}>החלפת כיוון</Text></View>
       </Pressable>
       <Field icon="location" label="לתחנה" onPress={() => setPick('to')}><Text style={st.inputText}>{trip.to}</Text></Field>
@@ -134,7 +134,7 @@ export function TripFields({ trip, onChange, favorites = [], cars, onCars }: {
           <FlatList data={list} keyExtractor={s => s} keyboardShouldPersistTaps="handled"
             ListEmptyComponent={<Text style={[st.hint, { padding: 20 }]}>לא נמצאה תחנה בשם הזה</Text>}
             renderItem={({ item }) => (
-              <Pressable style={({ pressed }) => [st.station, pressed && { backgroundColor: C.tealSoft }]} onPress={() => { tap(); onChange({ ...trip, [pick!]: item, train: undefined, arr: undefined }); setPick(null); setQ(''); }}>
+              <Pressable style={({ pressed }) => [st.station, pressed && { backgroundColor: C.tealSoft }]} onPress={() => { tap(); onChange({ ...trip, [pick!]: item, train: undefined, arr: undefined, then: undefined }); setPick(null); setQ(''); }}>
                 <Ionicons name="train-outline" size={18} color={C.teal} />
                 <View style={{ flex: 1 }}>
                   <Text style={st.inputText}>{item}</Text>
@@ -255,7 +255,7 @@ function TrainPicker({ trip, onChange }: { trip: Trip; onChange: (t: Trip) => vo
   const shown = all ? upcoming : upcoming.slice(0, 6);
   const closed = isClosed(trip.from) || isClosed(trip.to);
   const xfer = useMemo(() => (trains.length || closed ? null : findTransfer(trip.from, trip.to, date, day === 0 ? now - 5 : 0)), [trip.from, trip.to, day, trains.length, closed, Math.floor(now / 10)]);
-  const pickTrain = (t: Train) => { tap(); onChange({ ...trip, time: fmt(t.dep), arr: fmt(t.arr), train: t.id }); };
+  const pickTrain = (t: Train) => { tap(); onChange({ ...trip, time: fmt(t.dep), arr: fmt(t.arr), train: t.id, then: t.id === trip.train ? trip.then : undefined }); };
   // בחירה אוטומטית של הרכבת הקרובה כשמחליפים תחנות
   const firstNext = upcoming.find(t => day > 0 || t.dep >= now) ?? upcoming[0];
   useEffect(() => {
@@ -276,11 +276,11 @@ function TrainPicker({ trip, onChange }: { trip: Trip; onChange: (t: Trip) => vo
         <View>
           <View style={st.input}>
             <Ionicons name="time-outline" size={20} color={C.teal} />
-            <TextInput style={[st.inputText, { flex: 1 }]} value={trip.time} onChangeText={time => onChange({ ...trip, time, train: undefined, arr: undefined })} keyboardType="numbers-and-punctuation" placeholder="08:15" placeholderTextColor={C.mut} textAlign={TA} />
+            <TextInput style={[st.inputText, { flex: 1 }]} value={trip.time} onChangeText={time => onChange({ ...trip, time, train: undefined, arr: undefined, then: undefined })} keyboardType="numbers-and-punctuation" placeholder="08:15" placeholderTextColor={C.mut} textAlign={TA} />
           </View>
           <View style={[st.row, { gap: 8, marginTop: 10, flexWrap: 'wrap' }]}>
             {[0, 10, 20, 30, 60].map(m => (
-              <Chip key={m} label={m === 0 ? 'עכשיו' : `+${m} דק׳`} onPress={() => onChange({ ...trip, time: nowHM(m), train: undefined, arr: undefined })} />
+              <Chip key={m} label={m === 0 ? 'עכשיו' : `+${m} דק׳`} onPress={() => onChange({ ...trip, time: nowHM(m), train: undefined, arr: undefined, then: undefined })} />
             ))}
           </View>
           <Text style={[st.hint, { marginTop: 6 }]}>בהזנה ידנית תראו רק חברים שבחרו בדיוק אותה שעה ואותן תחנות.</Text>
@@ -291,7 +291,7 @@ function TrainPicker({ trip, onChange }: { trip: Trip; onChange: (t: Trip) => vo
           <Text style={st.body}>1. {fmt(xfer.first.dep)} {trip.from} ← {fmt(xfer.first.arr)} {xfer.via}</Text>
           <Text style={st.body}>2. {fmt(xfer.second.dep)} {xfer.via} ← {fmt(xfer.second.arr)} {trip.to}</Text>
           <Text style={st.hint}>{`זמן החלפה: ${xfer.second.dep - xfer.first.arr} דק׳`}</Text>
-          <Pressable onPress={() => { tap(); onChange({ ...trip, to: xfer.via, time: fmt(xfer.first.dep), arr: fmt(xfer.first.arr), train: xfer.first.id }); }}
+          <Pressable onPress={() => { tap(); onChange({ ...trip, to: xfer.via, time: fmt(xfer.first.dep), arr: fmt(xfer.first.arr), train: xfer.first.id, then: { to: trip.to, time: fmt(xfer.second.dep), arr: fmt(xfer.second.arr), train: xfer.second.id } }); }}
             style={({ pressed }) => [st.rowC, { gap: 6, justifyContent: 'center', marginTop: 6, paddingVertical: 11, borderRadius: 12, backgroundColor: C.teal }, pressed && { opacity: .85 }]}>
             <Text style={[st.body, st.bold, { color: '#fff' }]}>{`לבחור את הרכבת הראשונה (עד ${short(xfer.via)})`}</Text>
           </Pressable>
@@ -328,6 +328,35 @@ function TrainPicker({ trip, onChange }: { trip: Trip; onChange: (t: Trip) => vo
       {ymd(date) > timetableInfo.validTo
         ? <Text style={[st.err, { fontSize: 13 }]}>לוח הזמנים באפליקציה פג תוקף ({String(timetableInfo.validTo).replace(/(\d{4})(\d\d)(\d\d)/, '$3/$2/$1')}). צריך לבנות אותו מחדש – ראו README.</Text>
         : <Text style={[st.hint, { marginTop: 8, fontSize: 11 }]}>לוח הזמנים: מידע פתוח של משרד התחבורה · עודכן {timetableInfo.generated.split('-').reverse().join('/')}</Text>}
+    </View>
+  );
+}
+
+/** הדרכה קצרה להוספה למסך הבית באייפון (רק בספארי, כשהאפליקציה עוד לא מותקנת) */
+export function InstallHint() {
+  const { st, C } = useT();
+  const w: any = Platform.OS === 'web' && typeof window !== 'undefined' ? window : null;
+  const ios = !!w && /iPhone|iPad|iPod/.test(w.navigator.userAgent);
+  const standalone = !!w && (w.navigator.standalone || w.matchMedia?.('(display-mode: standalone)').matches);
+  const inFrame = !!w && w.self !== w.top;
+  const [hide, setHide] = useState(() => { try { return !!w?.localStorage.getItem('karon-install'); } catch { return true; } });
+  if (!ios || standalone || inFrame || hide) return null;
+  const close = () => { tap(); try { w.localStorage.setItem('karon-install', '1'); } catch {} setHide(true); };
+  return (
+    <View style={[st.card, { borderWidth: 2, borderColor: C.tealLine }]}>
+      <View style={[st.rowC, { gap: 10 }]}>
+        <Text style={{ fontSize: 26 }}>📲</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={[st.body, st.bold]}>להוסיף את בקרון למסך הבית</Text>
+          <Text style={st.hint}>נפתח במסך מלא, כמו אפליקציה רגילה</Text>
+        </View>
+        <Pressable onPress={close} hitSlop={10} accessibilityLabel="סגירה"><Ionicons name="close" size={20} color={C.mut} /></Pressable>
+      </View>
+      <View style={{ marginTop: 10, gap: 6 }}>
+        <View style={[st.rowC, { gap: 8 }]}><Text style={[st.body, st.bold, { color: C.teal }]}>1</Text><Text style={st.body}>לחצו על כפתור השיתוף</Text><Ionicons name="share-outline" size={18} color={C.teal} /></View>
+        <View style={[st.rowC, { gap: 8 }]}><Text style={[st.body, st.bold, { color: C.teal }]}>2</Text><Text style={st.body}>בחרו "הוספה למסך הבית"</Text><Ionicons name="add-circle-outline" size={18} color={C.teal} /></View>
+        <View style={[st.rowC, { gap: 8 }]}><Text style={[st.body, st.bold, { color: C.teal }]}>3</Text><Text style={st.body}>לחצו "הוסף" – וזהו</Text></View>
+      </View>
     </View>
   );
 }

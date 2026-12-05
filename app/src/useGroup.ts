@@ -4,7 +4,8 @@ import { createClient, RealtimeChannel } from '@supabase/supabase-js';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config';
 import { DEMO_CODE, getRoom, hasSupabase } from './live';
 
-export type Trip = { from: string; to: string; time: string; train?: string; arr?: string }; // train = מספר רכבת@תאריך מלוח הזמנים הרשמי
+export type Trip = { from: string; to: string; time: string; train?: string; arr?: string; then?: Leg }; // then = הרכבת אחרי ההחלפה (רק במכשיר)
+export type Leg = { to: string; time: string; arr: string; train: string }; // train = מספר רכבת@תאריך מלוח הזמנים הרשמי
 export type Floor = 0 | 1 | 2; // 0 = רכבת רגילה / לא צוין, 1 = קומה תחתונה, 2 = קומה עליונה
 export type Need = '' | 'wheelchair' | 'stroller' | 'bike';
 export type Member = Trip & {

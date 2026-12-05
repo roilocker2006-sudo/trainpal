@@ -20,10 +20,12 @@ import ProfileTab from './Profile';
 
 type Tab = 'train' | 'chat' | 'me';
 
+const pubTrip = ({ then: _t, ...t }: Saved['trip']) => t; // ההחלפה נשארת רק במכשיר
+
 export default function MainScreen({ s, onChange, onReset }: { s: Saved; onChange: (s: Saved) => void; onReset: () => void }) {
   const { st, C } = useT();
   const me: Member = useMemo(() => ({
-    id: s.id, name: s.name, color: s.color, car: s.car, note: s.note, load: s.load, floor: s.floor, need: s.need, cars: s.cars, emoji: s.emoji, seat: s.seat, approx: s.approx, meet: s.meet, meetTs: s.meetTs, seatId: s.seatId, last: s.last, dl: s.dl, dlTs: s.dlTs, tags: s.tags, ...s.trip,
+    id: s.id, name: s.name, color: s.color, car: s.car, note: s.note, load: s.load, floor: s.floor, need: s.need, cars: s.cars, emoji: s.emoji, seat: s.seat, approx: s.approx, meet: s.meet, meetTs: s.meetTs, seatId: s.seatId, last: s.last, dl: s.dl, dlTs: s.dlTs, tags: s.tags, ...pubTrip(s.trip),
   }), [s]);
   const { members, feed, messages, connected, send, poke, sendPoke, clearPoke } = useGroup(s.group, me);
   const [focus, setFocus] = useState<number | null>(null);
@@ -82,7 +84,7 @@ export default function MainScreen({ s, onChange, onReset }: { s: Saved; onChang
     if (!getOff || alerted.current === tk) return;
     alerted.current = tk; buzz();
     notify(`יורדים בתחנה הבאה 🔔`, `${short(s.trip.to)} בעוד כ-${Math.max(1, prog!.left)} דק׳. לא לשכוח כלום!`);
-    speak(`יורדים בתחנה הבאה – ${short(s.trip.to)}!`);
+    speak(s.trip.then ? `יורדים בתחנה הבאה – ${short(s.trip.to)}, ומחליפים לרכבת של ${s.trip.then.time}` : `יורדים בתחנה הבאה – ${short(s.trip.to)}!`);
   }, [getOff, tk]);
   const [tab, setTab] = useState<Tab>('train');
   const [seen, setSeen] = useState(0);

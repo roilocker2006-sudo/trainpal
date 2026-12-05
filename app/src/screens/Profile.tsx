@@ -43,7 +43,7 @@ export default function ProfileTab({ s, onChange, share, leave, reset }: { s: Sa
     tap();
     const favorites = isFav
       ? s.favorites.filter(f => !(f.from === s.trip.from && f.to === s.trip.to))
-      : [{ ...s.trip }, ...s.favorites].slice(0, 6);
+      : [{ ...s.trip, then: undefined }, ...s.favorites].slice(0, 6);
     onChange({ ...s, favorites });
   };
 

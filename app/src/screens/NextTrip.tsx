@@ -20,6 +20,8 @@ export default function NextTrip({ trip, favorites, onPick, onOther }: Props) {
     const k = `${from}>${to}`; if (seen.has(k) || from === to) return; seen.add(k);
     const n = nextTrip(from, to); if (n) opts.push({ t: n, label, icon });
   };
+  const cont = trip.then;
+  if (cont) { seen.add(`${trip.to}>${cont.to}`); opts.push({ t: { from: trip.to, to: cont.to, time: cont.time, arr: cont.arr, train: cont.train }, label: 'ההמשך שלך אחרי ההחלפה', icon: 'git-merge' }); }
   add(trip.to, trip.from, 'חזרה', 'swap-horizontal');
   favorites.forEach(f => add(f.from, f.to, 'מסלול קבוע', 'star'));
   add(trip.from, trip.to, 'שוב אותה נסיעה', 'refresh');
@@ -36,8 +38,8 @@ export default function NextTrip({ trip, favorites, onPick, onOther }: Props) {
 
   return (
     <View style={[st.card, { borderWidth: 2, borderColor: C.tealLine }]}>
-      <Text style={[st.hint, { fontFamily: F.m, color: C.teal }]}>הנסיעה הסתיימה</Text>
-      <Text style={[st.h3, { fontSize: 22, marginTop: 2, marginBottom: 6 }]}>לאן עכשיו?</Text>
+      <Text style={[st.hint, { fontFamily: F.m, color: C.teal }]}>{cont ? `הגעתם ל${short(trip.to)} – מחליפים רכבת` : 'הנסיעה הסתיימה'}</Text>
+      <Text style={[st.h3, { fontSize: 22, marginTop: 2, marginBottom: 6 }]}>{cont ? `הרכבת הבאה: ${cont.time}` : 'לאן עכשיו?'}</Text>
       {opts.slice(0, 4).map(o => (
         <Pressable key={`${o.t.from}>${o.t.to}`} onPress={() => { tap(); onPick(o.t); }} style={({ pressed }) => [st.rowItem, pressed && { opacity: .7 }]}>
           <Ionicons name={o.icon} size={20} color={C.teal} />

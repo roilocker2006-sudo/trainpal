@@ -1,6 +1,6 @@
 import { tr } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Modal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Animated, Modal, Pressable, ScrollView, Share, View, useWindowDimensions } from 'react-native';
 import { Text, TextInput } from '../T';
 import { Ionicons } from '../Icon';
 import { Saved } from '../store';
@@ -11,12 +11,13 @@ import CountCars from './Count';
 import TrainMap from './TrainMap';
 import LiveMap from './LiveMap';
 import Journey, { Pick } from './Journey';
-import { progress, trainStops, ymd } from '../timetable';
+import { fmt, progress, toMin, trainStops, ymd } from '../timetable';
 import NextTrip from './NextTrip';
 import { TAGS, bestLoad, carTags, tagInfo, useCrowd } from '../crowd';
 import { askLocation } from '../gps';
 import { framed } from '../live';
 import { F, TA, useT } from '../theme';
+import { InstallHint } from '../ui';
 import { Avatar, Btn, DemoBadge, NEEDS, PopIn, carLoad, kindColor, kindIcon, hhmm, loads, minutesUntil, short, tap } from '../ui';
 
 type Props = { header: React.ReactNode; focus: number | null; setFocus: (n: number | null) => void; onFriend: (m: Member) => void; s: Saved; onChange: (s: Saved) => void; members: Record<string, Member>; feed: FeedItem[]; share: () => void; openChat: (text?: string) => void; onEditTrip: () => void };
@@ -120,6 +121,7 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
   return (
     <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}>
       <View style={{ marginHorizontal: -16 }}>{header}</View>
+      <InstallHint />
       {isDemo && <View style={{ marginTop: 12 }}><DemoBadge /></View>}
 
       {/* דקה אחרי שעלו: דיווח בלחיצה אחת – זה מה שעוזר לכל הנוסעים */}
@@ -147,6 +149,44 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
       {tripOver && (
         <NextTrip trip={s.trip} favorites={s.favorites} onOther={onEditTrip}
           onPick={t => onChange({ ...s, trip: t, car: 0, last: false, seatId: '', boarded: '', asked: '', load: 0, tags: [], meet: 0, meetTs: Date.now(), joinedAt: Date.now() })} />
+      )}
+
+      {/* לשלוח למשפחה מתי מגיעים */}
+      {inCar && !tripOver && (() => {
+        const dest = s.trip.then?.to ?? s.trip.to;
+        const arr = s.trip.then?.arr ?? s.trip.arr;
+        if (!arr) return null;
+        const eta = fmt(toMin(arr) + (s.trip.then ? 0 : delay));
+        const sendEta = () => {
+          tap();
+          const msg = `🚆 ${tr(`אני ברכבת ל${dest}`)}\n${tr(`הגעה משוערת: ${eta}`)}${delay >= 2 && !s.trip.then ? `\n${tr(`הרכבת מאחרת ${delay} דק׳`)}` : ''}`;
+          Share.share({ message: msg }).catch(() => {});
+        };
+        return (
+          <Pressable onPress={sendEta} style={({ pressed }) => [st.card, st.rowC, { gap: 12, paddingVertical: 14 }, pressed && { opacity: .85 }]}>
+            <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: C.tealSoft, alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name="paper-plane-outline" size={20} color={C.teal} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[st.body, st.bold]}>לשלוח לבית מתי אני מגיע</Text>
+              <Text style={st.hint}>{`${short(dest)} · הגעה משוערת ${eta}`}</Text>
+            </View>
+            <Ionicons name="chevron-back" size={18} color={C.mut} />
+          </Pressable>
+        );
+      })()}
+
+      {/* נסיעה עם החלפה – תזכורת להמשך */}
+      {!!s.trip.then && !tripOver && (
+        <View style={[st.card, st.rowC, { gap: 12, paddingVertical: 14 }]}>
+          <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: C.tealSoft, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="git-merge" size={20} color={C.teal} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[st.body, st.bold]}>{`מחליפים ב${short(s.trip.to)}`}</Text>
+            <Text style={st.hint}>{`רכבת ${s.trip.then.time} ל${short(s.trip.then.to)} · מגיעים ${s.trip.then.arr}`}</Text>
+          </View>
+        </View>
       )}
 
       {/* מפה חיה – איפה הרכבת, החברים ואני */}
