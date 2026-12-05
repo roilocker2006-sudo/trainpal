@@ -88,7 +88,8 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
       {isDemo && <View style={{ marginTop: 12 }}><DemoBadge /></View>}
 
       {/* מפה חיה – איפה הרכבת, החברים ואני */}
-      <LiveMap trip={s.trip} gps={!!s.gps} people={onMyTrain} meId={s.id}
+      <LiveMap trip={s.trip} gps={!!s.gps} people={onMyTrain} meId={s.id} riding={inCar}
+        onDelay={d => { if (d !== s.dl || Date.now() - (s.dlTs ?? 0) > 120000) onChange({ ...s, dl: d, dlTs: Date.now() }); }}
         onGps={framed ? undefined : async () => { tap(); if (await askLocation()) onChange({ ...s, gps: true }); }} />
 
       {/* איפה לעמוד על הרציף – לפני שעולים */}

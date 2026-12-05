@@ -17,10 +17,10 @@ import ProfileTab from './Profile';
 
 type Tab = 'train' | 'chat' | 'me';
 
-export default function MainScreen({ s, onChange }: { s: Saved; onChange: (s: Saved) => void }) {
+export default function MainScreen({ s, onChange, onReset }: { s: Saved; onChange: (s: Saved) => void; onReset: () => void }) {
   const { st, C } = useT();
   const me: Member = useMemo(() => ({
-    id: s.id, name: s.name, color: s.color, car: s.car, note: s.note, load: s.load, floor: s.floor, need: s.need, cars: s.cars, emoji: s.emoji, seat: s.seat, approx: s.approx, meet: s.meet, meetTs: s.meetTs, seatId: s.seatId, last: s.last, ...s.trip,
+    id: s.id, name: s.name, color: s.color, car: s.car, note: s.note, load: s.load, floor: s.floor, need: s.need, cars: s.cars, emoji: s.emoji, seat: s.seat, approx: s.approx, meet: s.meet, meetTs: s.meetTs, seatId: s.seatId, last: s.last, dl: s.dl, dlTs: s.dlTs, ...s.trip,
   }), [s]);
   const { members, feed, messages, connected, send, poke, sendPoke, clearPoke } = useGroup(s.group, me);
   const [focus, setFocus] = useState<number | null>(null);
@@ -28,7 +28,11 @@ export default function MainScreen({ s, onChange }: { s: Saved; onChange: (s: Sa
   const [summary, setSummary] = useState<{ minutes: number; friends: string[]; car: number } | null>(null);
   const [, tick] = useState(0);
   const stops = useMemo(() => (s.trip.train ? trainStops(s.trip.train, s.trip.from, s.trip.to) : []), [s.trip.train, s.trip.from, s.trip.to]);
-  const prog = s.trip.train && stops.length ? progress(stops, +s.trip.train.split('@')[1]) : null;
+  const delay = useMemo(() => {
+    const d = Object.values(members).filter(m => tripKey(m) === tripKey(s.trip) && (m.car > 0 || m.last) && m.dlTs && Date.now() - m.dlTs < 600000).map(m => m.dl ?? 0).sort((a, b) => a - b);
+    return d.length ? d[d.length >> 1] : 0;
+  }, [members, s.trip]);
+  const prog = s.trip.train && stops.length ? progress(stops, +s.trip.train.split('@')[1], delay) : null;
   useEffect(() => { const t = setInterval(() => tick(x => x + 1), 30000); return () => clearInterval(t); }, []);
   useEffect(() => { if (poke) buzz(); }, [poke?.id]);
 
@@ -132,8 +136,9 @@ export default function MainScreen({ s, onChange }: { s: Saved; onChange: (s: Sa
                   </View>
                   <Text style={[st.hint, { textAlign: 'center', marginTop: 12, color: prog.state === 'arrived' ? C.coral : C.teal, fontFamily: F.m }]}>
                     {prog.state === 'before' ? (prog.mins > 60 ? `יוצאת בעוד ${Math.floor(prog.mins / 60)} ש׳ ${prog.mins % 60} דק׳` : prog.mins > 0 ? `יוצאת בעוד ${prog.mins} דק׳` : 'יוצאת עכשיו!')
-                      : prog.state === 'riding' ? `התחנה הבאה: ${short(prog.next.name)} · ${fmt(prog.next.min)} · עוד ${prog.left} דק׳ ליעד`
+                      : prog.state === 'riding' ? `התחנה הבאה: ${short(prog.next.name)} · ${fmt(prog.next.min + delay)} · עוד ${prog.left} דק׳ ליעד`
                       : 'הגעתם ליעד? לחצו "הגעתי" 🏁'}
+                    {delay >= 2 && prog.state !== 'arrived' ? ` · ⏱️ מאחרת ${delay} דק׳ (לפי נוסעים)` : ''}
                   </Text>
                 </View>
               ) : (
@@ -179,7 +184,7 @@ export default function MainScreen({ s, onChange }: { s: Saved; onChange: (s: Sa
       <View style={{ flex: 1 }}>
         {tab === 'train' && <TrainTab header={header} focus={focus} setFocus={setFocus} onFriend={setFriend} s={s} onChange={onChange} members={members} feed={feed} share={share} openChat={openChat} />}
         {tab === 'chat' && <ChatTab messages={messages} meId={s.id} send={send} draft={draft} clearDraft={() => setDraft('')} />}
-        {tab === 'me' && <ProfileTab s={s} onChange={onChange} share={share} leave={() => onChange({ ...s, group: '' })} />}
+        {tab === 'me' && <ProfileTab s={s} onChange={onChange} share={share} leave={() => onChange({ ...s, group: '' })} reset={onReset} />}
       </View>
 
       {/* לשוניות */}

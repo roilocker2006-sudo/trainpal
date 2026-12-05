@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, Linking, Platform, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../config';
 import { Saved } from '../store';
@@ -8,8 +8,29 @@ import { TA, useT } from '../theme';
 import { Avatar, Chip, EMOJIS, NEEDS, short, tap } from '../ui';
 import { askPermission } from '../notify';
 import LocationCard from './LocationCard';
+import Legal from './Legal';
+import { CONTACT_URL } from '../legal';
+import { supabase } from '../useGroup';
+import { VERSION } from '../config';
 
-export default function ProfileTab({ s, onChange, share, leave }: { s: Saved; onChange: (s: Saved) => void; share: () => void; leave: () => void }) {
+export default function ProfileTab({ s, onChange, share, leave, reset }: { s: Saved; onChange: (s: Saved) => void; share: () => void; leave: () => void; reset: () => void }) {
+  const [legal, setLegal] = useState(false);
+  const [fb, setFb] = useState('');
+  const [fbDone, setFbDone] = useState('');
+  const sendFb = async () => {
+    const text = fb.trim(); if (!text) return;
+    tap();
+    let ok = false;
+    if (supabase && s.group !== 'DEMO') { try { const { error } = await supabase.from('feedback').insert({ text: text.slice(0, 1000), version: VERSION }); ok = !error; } catch {} }
+    if (ok) { setFb(''); setFbDone('תודה! קיבלנו 🙏'); }
+    else { Linking.openURL(CONTACT_URL); setFbDone('פתחנו את עמוד יצירת הקשר'); }
+  };
+  const wipe = () => {
+    const go = () => { tap(); reset(); };
+    const q = 'למחוק את כל הנתונים שלך מהמכשיר? (שם, קבוצה, מסלולים וסטטיסטיקות)';
+    if (Platform.OS === 'web') { if (typeof window !== 'undefined' && window.confirm(q)) go(); }
+    else Alert.alert('מחיקת הנתונים', q, [{ text: 'ביטול', style: 'cancel' }, { text: 'למחוק', style: 'destructive', onPress: go }]);
+  };
   const { st, C } = useT();
   const isDemo = useIsDemo(s.group);
   const [name, setName] = useState(s.name);
@@ -134,8 +155,33 @@ export default function ProfileTab({ s, onChange, share, leave }: { s: Saved; on
           רק מי שיש לו את קוד הקבוצה רואה את השם והקרון שלך, וזה נמחק כשיוצאים מהאפליקציה. דיווחי עומס נשמרים בלי שם ובלי מזהה, כדי לבנות תמונת עומס כללית.
         </Text>
         {isDemo && <Text style={[st.hint, { marginTop: 10 }]}>האפליקציה במצב הדגמה. אף מידע לא נשלח לשרת.</Text>}
+        <Pressable onPress={() => { tap(); setLegal(true); }} style={st.rowItem}>
+          <Ionicons name="document-text-outline" size={22} color={C.teal} />
+          <Text style={[st.body, { flex: 1 }]}>מדיניות פרטיות ותנאי שימוש</Text>
+          <Ionicons name="chevron-back" size={18} color={C.mut} />
+        </Pressable>
+        <Pressable onPress={wipe} style={[st.rowItem, { borderBottomWidth: 0 }]}>
+          <Ionicons name="trash-outline" size={22} color={C.red} />
+          <Text style={[st.body, { flex: 1, color: C.red }]}>מחיקת כל הנתונים שלי</Text>
+        </Pressable>
       </View>
-      <Text style={[st.hint, { textAlign: 'center', marginTop: 16 }]}>TrainPal · גרסה 1.8</Text>
+
+      {/* משוב */}
+      <View style={st.card}>
+        <Text style={st.h3}>משהו לא עובד? רעיון?</Text>
+        <Text style={[st.hint, { marginTop: 4 }]}>כל הודעה נקראת. בלי פרטים אישיים, בבקשה.</Text>
+        <View style={[st.input, { marginTop: 10, alignItems: 'flex-start' }]}>
+          <TextInput style={[st.inputText, { flex: 1, minHeight: 70 }]} value={fb} onChangeText={t => { setFb(t); setFbDone(''); }} multiline maxLength={1000}
+            placeholder="למשל: המפה לא נטענה בתחנת…" placeholderTextColor={C.mut} textAlign={TA} />
+        </View>
+        <Pressable onPress={sendFb} disabled={!fb.trim()} style={[st.rowC, { gap: 8, marginTop: 10, alignSelf: 'flex-start', paddingVertical: 10, paddingHorizontal: 16, borderRadius: 12, backgroundColor: fb.trim() ? C.teal : C.off }]}>
+          <Ionicons name="send" size={16} color="#fff" />
+          <Text style={[st.body, st.bold, { color: '#fff' }]}>שליחה</Text>
+        </Pressable>
+        {!!fbDone && <Text style={[st.hint, { marginTop: 8, color: C.green }]}>{fbDone}</Text>}
+      </View>
+      <Legal open={legal} onClose={() => setLegal(false)} />
+      <Text style={[st.hint, { textAlign: 'center', marginTop: 16 }]}>TrainPal · גרסה {VERSION}</Text>
     </ScrollView>
   );
 }

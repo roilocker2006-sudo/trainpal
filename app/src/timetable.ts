@@ -86,11 +86,11 @@ export function trainStops(trainId: string, from: string, to: string): { name: s
 }
 
 /** איפה הרכבת עכשיו לפי לוח הזמנים */
-export function progress(stops: { name: string; min: number }[], trainDate: number) {
+export function progress(stops: { name: string; min: number }[], trainDate: number, delay = 0) {
   if (!stops.length) return null;
   const now = new Date();
   const dayOffset = ymd(now) === trainDate ? 0 : ymd(now) > trainDate ? 1440 : -1440;
-  const t = now.getHours() * 60 + now.getMinutes() + dayOffset;
+  const t = now.getHours() * 60 + now.getMinutes() + dayOffset - delay;
   if (t < stops[0].min) return { state: 'before' as const, mins: stops[0].min - t };
   const last = stops[stops.length - 1];
   if (t >= last.min) return { state: 'arrived' as const, mins: t - last.min };

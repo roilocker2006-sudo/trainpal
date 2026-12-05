@@ -8,6 +8,8 @@ import { Trip } from '../useGroup';
 import { useIsDemo } from '../live';
 import LocationCard from './LocationCard';
 import { Invite } from '../invite';
+import Legal from './Legal';
+import { VERSION } from '../config';
 import { guessTrip, nearestStation } from '../guess';
 import { Pressable } from 'react-native';
 import { TA, useT } from '../theme';
@@ -51,6 +53,7 @@ export default function SetupScreen({ initial, invite, onDone }: { initial: Save
   const [trip, setTrip] = useState<Trip>(invite?.trip ?? initial?.trip ?? { from: 'חיפה מרכז השמונה', to: 'תל אביב סבידור מרכז', time: nowHM() });
   const [cars, setCars] = useState(initial?.cars ?? DEFAULT_CARS);
   const [err, setErr] = useState('');
+  const [legal, setLegal] = useState(false);
   const [editTrip, setEditTrip] = useState(!invite?.trip);
   // "אני בתחנה": התחנה הקרובה לפי המיקום, והיעד לפי המסלולים הקבועים
   const [finding, setFinding] = useState('');
@@ -134,7 +137,9 @@ export default function SetupScreen({ initial, invite, onDone }: { initial: Save
           {!!err && <Text style={st.err}>{err}</Text>}
           <Btn label={invite ? 'הצטרפות' : 'עלינו לרכבת'} icon="arrow-back" onPress={go} />
           <Text style={[st.hint, { textAlign: 'center', marginTop: 14 }]}>רק חברים עם קוד הקבוצה רואים אותך. דיווחי עומס נשמרים בלי שם.</Text>
-          <Text style={[st.hint, { textAlign: 'center', marginTop: 6, fontSize: 11 }]}>גרסה 1.8</Text>
+          <Pressable onPress={() => setLegal(true)} hitSlop={6}><Text style={[st.hint, { textAlign: 'center', marginTop: 10, fontSize: 12 }]}>בהמשך אתם מסכימים ל<Text style={{ color: C.teal }}>תנאי השימוש ולמדיניות הפרטיות</Text></Text></Pressable>
+          <Text style={[st.hint, { textAlign: 'center', marginTop: 6, fontSize: 11 }]}>גרסה {VERSION}</Text>
+          <Legal open={legal} onClose={() => setLegal(false)} />
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

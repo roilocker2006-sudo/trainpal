@@ -12,3 +12,7 @@ export const CAR_OPTIONS = [0, 3, 4, 5, 6, 8, 10, 12];
 export const COLORS = ['#e63946', '#f4a261', '#2a9d8f', '#6a4c93', '#1d7cc4', '#c2185b', '#8a5a00', '#3d6b2e'];
 
 export const QUICK_REPLIES = ['אני בדרך 🏃', 'שמרתי לך מקום 💺', 'איפה אתם?', 'בואו לקרון שלי', 'הרכבת מאחרת 😩', 'ירדתי 👋'];
+
+export const VERSION = '1.9';
+// מפתח MapTiler (ציבורי, מוגבל לדומיין באתר שלהם). ריק = מפות חינמיות של OpenStreetMap
+export const MAPTILER_KEY = '';

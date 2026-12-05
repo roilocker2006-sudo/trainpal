@@ -8,6 +8,7 @@ import SetupScreen from './src/screens/Setup';
 import MainScreen from './src/screens/Main';
 import Onboarding from './src/screens/Onboarding';
 import { readInvite } from './src/invite';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export default function App() {
   const scheme = useColorScheme();
@@ -36,7 +37,7 @@ export default function App() {
       <View style={theme.st.screen}>
         <StatusBar style="light" />
         {intro ? <Onboarding onDone={() => { setOnboarded(); setIntro(false); }} /> :
-          saved?.group ? <MainScreen s={saved} onChange={update} /> : <SetupScreen initial={saved} invite={invite} onDone={s => { setInvite(null); update(s); }} />}
+          saved?.group ? <MainScreen s={saved} onChange={update} onReset={() => { AsyncStorage.clear().catch(() => {}); setSaved(null); setIntro(true); }} /> : <SetupScreen initial={saved} invite={invite} onDone={s => { setInvite(null); update(s); }} />}
       </View>
     </ThemeCtx.Provider>
   );

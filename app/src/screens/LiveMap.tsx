@@ -2,6 +2,7 @@
 // החברים שעל הרכבת, ונקודה כחולה של המיקום שלך (אם אישרת מיקום).
 // בלי ספריות: אריחי מפה של OpenStreetMap וסימונים מעליהם. הקו עובר דרך כל התחנות שבדרך, צמוד למסילה.
 // לפני הפצה רחבה: לעבור לספק אריחים עם מפתח (למשל MapTiler) – השרת של OSM מיועד לשימוש קל בלבד.
+import { MAPTILER_KEY } from '../config';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { I18nManager, Image, Modal, PanResponder, Platform, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,6 +20,7 @@ const project = (lat: number, lon: number, z: number): [number, number] => {
 };
 // כמה ספקי מפה: אם אחד חסום או לא עונה בטלפון – עוברים לבא בתור
 const PROVIDERS: { url: (z: number, x: number, y: number) => string; credit: string }[] = [
+  ...(MAPTILER_KEY ? [{ url: (z: number, x: number, y: number) => `https://api.maptiler.com/maps/streets-v2/256/${z}/${x}/${y}.png?key=${MAPTILER_KEY}`, credit: '© MapTiler © OpenStreetMap' }] : []),
   { url: (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`, credit: '© OpenStreetMap' },
   { url: (z, x, y) => `https://a.tile.openstreetmap.fr/hot/${z}/${x}/${y}.png`, credit: '© OpenStreetMap France' },
   { url: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`, credit: '© Esri' },
@@ -50,11 +52,11 @@ function along(pts: Pt[], f: number): Pt {
 }
 
 /** איפה הרכבת עכשיו לפי לוח הזמנים – בין שתי תחנות */
-function trainNow(stops: Stop[], date: number) {
+function trainNow(stops: Stop[], date: number, delay = 0) {
   if (stops.length < 2) return null;
   const now = new Date();
   const off = ymd(now) === date ? 0 : ymd(now) > date ? 1440 : -1440;
-  const t = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60 + off;
+  const t = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60 + off - delay;
   if (t <= stops[0].min) return { at: stops[0] as Pt, state: 'before' as const, mins: Math.ceil(stops[0].min - t), next: stops[0], seg: -1, f: 0 };
   const last = stops[stops.length - 1];
   if (t >= last.min) return { at: last as Pt, state: 'arrived' as const, mins: 0, next: last, seg: stops.length, f: 0 };
@@ -63,9 +65,29 @@ function trainNow(stops: Stop[], date: number) {
   return { at: { lat: a.lat + (b.lat - a.lat) * f, lon: a.lon + (b.lon - a.lon) * f }, state: 'riding' as const, mins: Math.ceil(b.min - t), next: b, prev: a, seg: i - 1, f };
 }
 
-type Props = { trip: Trip; gps: boolean; onGps?: () => void; people: Member[]; meId: string };
+type Props = { trip: Trip; gps: boolean; onGps?: () => void; people: Member[]; meId: string; riding?: boolean; onDelay?: (d: number) => void };
 
-export default function LiveMap({ trip, gps, onGps, people, meId }: Props) {
+/** איפה אני על הקו (הנקודה הקרובה), ואיזו שעה לפי לוח הזמנים מתאימה לנקודה הזו */
+function timeAt(segs: Pt[][], stops: Stop[], p: Pt): { min: number; off: number } | null {
+  let best: { d: number; min: number } | null = null;
+  segs.forEach((pts, i) => {
+    const a = stops[i], b = stops[i + 1]; if (!a || !b) return;
+    const lens = pts.slice(1).map((q, k) => mlen(pts[k], q)); const tot = lens.reduce((x, y) => x + y, 0) || 1;
+    let acc = 0;
+    lens.forEach((L, k) => {
+      const A = pts[k], B = pts[k + 1], kx = Math.cos((A.lat * Math.PI) / 180);
+      const bx = (B.lon - A.lon) * kx, by = B.lat - A.lat, px = (p.lon - A.lon) * kx, py = p.lat - A.lat;
+      const u = Math.max(0, Math.min(1, (px * bx + py * by) / (bx * bx + by * by || 1)));
+      const d = mlen(p, { lat: A.lat + (B.lat - A.lat) * u, lon: A.lon + (B.lon - A.lon) * u });
+      if (!best || d < best.d) best = { d, min: a.min + ((acc + L * u) / tot) * (b.min - a.min) };
+      acc += L;
+    });
+  });
+  const r = best as { d: number; min: number } | null;
+  return r ? { min: r.min, off: r.d } : null;
+}
+
+export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDelay }: Props) {
   const { st, C } = useT();
   const [W, setW] = useState(0);
   const H = 300;
@@ -85,10 +107,24 @@ export default function LiveMap({ trip, gps, onGps, people, meId }: Props) {
     const s = railSegments(stops.map(x => x.name));
     return s.map((pts, i) => (pts.length >= 2 ? pts.map(([lat, lon]) => ({ lat, lon })) : [stops[i], stops[i + 1]] as Pt[]));
   }, [stops]);
-  const tr0 = trip.train ? trainNow(stops, +trip.train.split('@')[1]) : null;
+  // איחור: מה שמדדו הנוסעים שעל הרכבת ב-10 הדקות האחרונות (חציון)
+  const dls = people.filter(m => (m.car > 0 || m.last) && m.dlTs && Date.now() - m.dlTs < 600000).map(m => m.dl ?? 0).sort((a, b) => a - b);
+  const delay = dls.length ? dls[dls.length >> 1] : 0;
+  const tr0 = trip.train ? trainNow(stops, +trip.train.split('@')[1], delay) : null;
   // מיקום הרכבת לאורך הקו (ולא בקו ישר)
   const tr = tr0 && tr0.state === 'riding' && segs[tr0.seg] ? { ...tr0, at: along(segs[tr0.seg], tr0.f) } : tr0;
   const riders = people.filter(m => m.car > 0 || m.last);
+  // אני על הרכבת ויש GPS: משווים את המקום שלי ללוח הזמנים ומדווחים לחברים כמה הרכבת מאחרת
+  const meK = me ? `${me.lat.toFixed(4)},${me.lon.toFixed(4)}` : '';
+  useEffect(() => {
+    if (!riding || !me || me.acc > 100 || !onDelay || !trip.train || stops.length < 2) return;
+    const at = timeAt(segs, stops, me);
+    if (!at || at.off > 300) return; // לא על המסילה של הרכבת הזו
+    const now = new Date(), date = +trip.train.split('@')[1];
+    const t = now.getHours() * 60 + now.getMinutes() + (ymd(now) === date ? 0 : ymd(now) > date ? 1440 : -1440);
+    const d = Math.round(t - at.min);
+    if (d >= 0 && d <= 180) onDelay(d);
+  }, [meK, riding]);
 
   // מצב המפה: זום ומרכז (בפיקסלים של העולם בזום הנוכחי)
   const [z, setZ] = useState(10);
@@ -200,11 +236,12 @@ export default function LiveMap({ trip, gps, onGps, people, meId }: Props) {
   const centerOn = (p: Pt, zz = Math.max(z, 14)) => { tap(); const q = project(p.lat, p.lon, zz); setZ(zz); setC([q[0], q[1] + 10]); };
 
   const meR = me ? Math.min(140, Math.max(10, me.acc / ((156543.03 * Math.cos((me.lat * Math.PI) / 180)) / 2 ** z))) : 0;
-  const status = !trip.train ? `${short(trip.from)} ← ${short(trip.to)}`
+  const status = (!trip.train ? `${short(trip.from)} ← ${short(trip.to)}`
     : !tr ? 'אין מידע על הרכבת היום'
     : tr.state === 'before' ? `הרכבת עוד לא יצאה · יוצאת בעוד ${dur(tr.mins)}`
     : tr.state === 'arrived' ? `הרכבת הגיעה ל${short(trip.to)}`
-    : `הרכבת בדרך ל${short(tr.next.name)} · עוד ${dur(tr.mins)}`;
+    : `הרכבת בדרך ל${short(tr.next.name)} · עוד ${dur(tr.mins)}`)
+    + (tr && tr.state !== 'arrived' && delay >= 2 ? ` · מאחרת ${delay} דק'` : '');
 
   const map = (w: number, h: number, isFull: boolean) => {
     const scr = (p: Pt) => { const q = project(p.lat, p.lon, z); return [q[0] - (c?.[0] ?? 0) + w / 2, q[1] - (c?.[1] ?? 0) + h / 2]; };

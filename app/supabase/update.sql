@@ -24,3 +24,15 @@ $$;
 
 revoke all on function public.car_loads(text) from public;
 grant execute on function public.car_loads(text) to anon;
+
+-- ---------- משוב מהאפליקציה (גרסה 1.9) ----------
+create table if not exists public.feedback (
+  id bigint generated always as identity primary key,
+  created_at timestamptz not null default now(),
+  text text not null check (length(text) between 1 and 1000),
+  version text check (length(version) <= 10)
+);
+alter table public.feedback enable row level security;
+drop policy if exists "anon send feedback" on public.feedback;
+create policy "anon send feedback" on public.feedback for insert to anon with check (true);
+grant insert on public.feedback to anon;

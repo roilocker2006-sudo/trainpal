@@ -16,6 +16,7 @@ export type Member = Trip & {
   last?: boolean; // בקרון האחרון (גם כשלא יודעים כמה קרונות יש)
   seatId?: string; // המושב המדויק, למשל U-3-A
   meet?: number; meetTs?: number; // קרון מפגש שהציע/ה לקבוצה
+  dl?: number; dlTs?: number; // איחור הרכבת בדקות, לפי ה-GPS של מי שעליה, ומתי נמדד
 };
 export type Poke = { id: string; from: string; to: string; name: string; color: string; emoji: string; kind: PokeKind; ts: number };
 export type PokeKind = 'wave' | 'come' | 'save' | 'where';
@@ -190,7 +191,7 @@ function cleanMember(x: any): Member | null {
   return {
     id: str(x.id, 40), name: str(x.name, 20) || 'חבר/ה', color: COLOR.test(x.color) ? x.color : '#2a9d8f',
     car: num(x.car, 0, 16, 0), note: str(x.note, 60), load: num(x.load, 0, 3, 0), floor: num(x.floor, 0, 2, 0) as Floor,
-    need, cars: num(x.cars, 0, 16, 0), last: x.last === true, emoji: str(x.emoji, 8), seat: x.seat === true, approx: x.approx === true, seatId: typeof x.seatId === 'string' && /^[ULS]-\d{1,2}-[A-D]$/.test(x.seatId) ? x.seatId : undefined, meet: x.meet === 99 ? 99 : num(x.meet, 0, 16, 0), meetTs: num(x.meetTs, 0, 9e15, 0),
+    need, cars: num(x.cars, 0, 16, 0), last: x.last === true, emoji: str(x.emoji, 8), seat: x.seat === true, approx: x.approx === true, seatId: typeof x.seatId === 'string' && /^[ULS]-\d{1,2}-[A-D]$/.test(x.seatId) ? x.seatId : undefined, meet: x.meet === 99 ? 99 : num(x.meet, 0, 16, 0), meetTs: num(x.meetTs, 0, 9e15, 0), dl: num(x.dl, -10, 180, 0), dlTs: num(x.dlTs, 0, 9e15, 0),
     from: str(x.from, 40), to: str(x.to, 40), time: str(x.time, 5), train: x.train ? str(x.train, 30) : undefined, arr: x.arr ? str(x.arr, 5) : undefined,
   };
 }
@@ -257,7 +258,7 @@ function startDemo(
   const trip = { from: me.from, to: me.to, time: me.time, train: me.train, arr: me.arr };
   const base = { floor: 0 as Floor, need: '' as Need, cars: me.cars, emoji: '', seat: false };
   const people: Member[] = [
-    { ...base, id: 'd1', name: 'נועה', color: '#2a9d8f', car: 3, note: 'קומה עליונה', load: 2, floor: 2, emoji: '🦊', seat: true, seatId: 'U-4-A', ...trip },
+    { ...base, id: 'd1', name: 'נועה', color: '#2a9d8f', car: 3, note: 'קומה עליונה', load: 2, floor: 2, emoji: '🦊', seat: true, seatId: 'U-4-A', dl: 4, dlTs: Date.now(), ...trip },
     { ...base, id: 'd2', name: 'איתי', color: '#f4a261', car: 6, note: '', load: 3, emoji: '🎧', last: true, ...trip },
     { ...base, id: 'd3', name: 'מאיה', color: '#6a4c93', car: 3, note: 'ליד הדלת', load: 2, floor: 1, need: 'stroller', seatId: 'L-1-D', ...trip },
     { ...base, id: 'd4', name: 'עומר', color: '#1d7cc4', car: 2, note: '', load: 1, from: 'באר שבע מרכז', to: 'תל אביב השלום', time: '07:40' },
