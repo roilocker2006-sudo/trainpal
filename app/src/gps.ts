@@ -11,14 +11,15 @@ import { supabase } from './useGroup';
 
 export const CAR_LEN = 25.5; // מטרים, בערך – קרון נוסעים כולל מצמד
 
-type Sample = { t: number; lat: number; lon: number; acc: number };
+type Sample = { t: number; lat: number; lon: number; acc: number; speed?: number | null; heading?: number | null; stale?: boolean };
+export type MyPos = Sample;
 
 /** בקשת הרשאת מיקום. מחזיר אם אושר. */
 export async function askLocation(): Promise<boolean> {
   if (Platform.OS === 'web') {
     const geo = typeof navigator !== 'undefined' ? navigator.geolocation : undefined;
     if (!geo) return false;
-    return new Promise(res => geo.getCurrentPosition(() => res(true), e => res(e.code !== 1), { timeout: 15000 }));
+    return new Promise(res => geo.getCurrentPosition(() => res(true), e => res(e.code !== 1), { timeout: 15000, enableHighAccuracy: true }));
   }
   try {
     const L = await import('expo-location');
@@ -27,23 +28,78 @@ export async function askLocation(): Promise<boolean> {
   } catch { return false; }
 }
 
-/** המיקום שלי בזמן אמת (רק אם אישרו מיקום) – למפה */
+// ---------- מנוע מיקום משותף: מאזין אחד לכל האפליקציה, עם סינון והחלקה ----------
+// • קריאות לא מדויקות (מעל 500 מ׳) נזרקות, וגם קפיצות שלא ייתכנו (מהר מ-300 קמ״ש)
+// • כשעומדים (על הרציף) – ממוצע משוקלל של השניות האחרונות לפי דיוק: הנקודה לא "רוקדת"
+// • כשנוסעים – הקריאה האחרונה, עם כיוון ומהירות
+const subs = new Set<(s: Sample | null) => void>();
+let stopWatch: (() => void) | null = null;
+let recent: Sample[] = [];
+let cur: Sample | null = null;
+let staleTimer: ReturnType<typeof setInterval> | null = null;
+
+function accept(raw: Sample) {
+  if (!(raw.acc > 0) || raw.acc > 500) return;
+  const last = recent[recent.length - 1];
+  if (last && raw.t - last.t < 60000) {
+    const v = dist(last, raw) / Math.max(1, (raw.t - last.t) / 1000);
+    if (v > 85 && raw.acc > 30) return; // קפיצה לא הגיונית
+    if (raw.acc > last.acc * 4 && raw.t - last.t < 10000 && raw.acc > 60) return; // חלש בהרבה מהקודם
+  }
+  recent = [...recent.filter(x => raw.t - x.t < 15000), raw].slice(-12);
+  const moving = (raw.speed ?? 0) > 2 || (recent.length >= 2 && dist(recent[0], raw) / Math.max(1, (raw.t - recent[0].t) / 1000) > 2.5);
+  let out: Sample;
+  if (moving) {
+    let heading = raw.heading != null && raw.heading >= 0 ? raw.heading : null;
+    if (heading == null && last && dist(last, raw) > 8) { const [x, y] = xy(raw.lat, raw.lon, last.lat, last.lon); heading = (Math.atan2(x, y) * 180 / Math.PI + 360) % 360; }
+    recent = [raw];
+    out = { ...raw, heading };
+  } else {
+    let W = 0, la = 0, lo = 0;
+    for (const x of recent) { const w = 1 / (x.acc * x.acc); W += w; la += x.lat * w; lo += x.lon * w; }
+    out = { t: raw.t, lat: la / W, lon: lo / W, acc: Math.max(3, Math.min(raw.acc, 1 / Math.sqrt(W) * 1.4)), speed: raw.speed ?? 0, heading: null };
+  }
+  cur = out;
+  subs.forEach(f => f(out));
+}
+
+function startShared() {
+  stopWatch = watch(accept);
+  staleTimer = setInterval(() => { if (cur && Date.now() - cur.t > 30000 && !cur.stale) { cur = { ...cur, stale: true }; subs.forEach(f => f(cur)); } }, 5000);
+}
+function stopShared() { stopWatch?.(); stopWatch = null; if (staleTimer) clearInterval(staleTimer); staleTimer = null; recent = []; cur = null; }
+
+/** המיקום שלי בזמן אמת (רק אם אישרו מיקום), מסונן ומוחלק */
 export function useMyPos(enabled: boolean) {
-  const [p, setP] = useState<Sample | null>(null);
-  useEffect(() => { if (!enabled) { setP(null); return; } return watch(setP); }, [enabled]);
+  const [p, setP] = useState<Sample | null>(enabled ? cur : null);
+  useEffect(() => {
+    if (!enabled) { setP(null); return; }
+    subs.add(setP); if (!stopWatch) startShared(); else if (cur) setP(cur);
+    return () => { subs.delete(setP); if (!subs.size) stopShared(); };
+  }, [enabled]);
   return p;
+}
+
+/** מיקום אחד מדויק ככל האפשר: אוסף קריאות עד שמגיעים לדיוק טוב (או עד שנגמר הזמן) */
+export function bestFix(maxMs = 7000, goodAcc = 35): Promise<Sample | null> {
+  return new Promise(res => {
+    let best: Sample | null = null, done = false;
+    const finish = () => { if (done) return; done = true; stop(); clearTimeout(tm); res(best); };
+    const stop = watch(s => { if (!best || s.acc < best.acc) best = s; if (s.acc <= goodAcc) finish(); });
+    const tm = setTimeout(finish, maxMs);
+  });
 }
 
 function watch(onSample: (s: Sample) => void): () => void {
   if (Platform.OS === 'web') {
     const geo = typeof navigator !== 'undefined' ? navigator.geolocation : undefined;
     if (!geo) return () => {};
-    const id = geo.watchPosition(p => onSample({ t: Date.now(), lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy || 50 }), () => {}, { enableHighAccuracy: true, maximumAge: 0 });
+    const id = geo.watchPosition(p => onSample({ t: Date.now(), lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy || 50, speed: p.coords.speed, heading: p.coords.heading }), () => {}, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
     return () => geo.clearWatch(id);
   }
   let sub: { remove: () => void } | null = null, dead = false;
-  import('expo-location').then(L => L.watchPositionAsync({ accuracy: L.Accuracy.BestForNavigation, timeInterval: 2000, distanceInterval: 0 },
-    p => onSample({ t: Date.now(), lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy ?? 50 })))
+  import('expo-location').then(L => L.watchPositionAsync({ accuracy: L.Accuracy.BestForNavigation, timeInterval: 1000, distanceInterval: 0 },
+    p => onSample({ t: Date.now(), lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy ?? 50, speed: p.coords.speed, heading: p.coords.heading })))
     .then(s => { if (dead) s.remove(); else sub = s; }, () => {});
   return () => { dead = true; sub?.remove(); };
 }

@@ -2,20 +2,14 @@
 import { Platform } from 'react-native';
 import { STATION_NAMES, stationCoord } from './timetable';
 import { Trip } from './useGroup';
+import { bestFix } from './gps';
 
-async function here(): Promise<{ lat: number; lon: number } | null> {
-  if (Platform.OS === 'web') {
-    const geo = typeof navigator !== 'undefined' ? navigator.geolocation : undefined;
-    if (!geo) return null;
-    return new Promise(res => geo.getCurrentPosition(p => res({ lat: p.coords.latitude, lon: p.coords.longitude }), () => res(null), { timeout: 15000, maximumAge: 60000 }));
-  }
-  try {
-    const L = await import('expo-location');
-    const { status } = await L.requestForegroundPermissionsAsync();
-    if (status !== 'granted') return null;
-    const p = await L.getCurrentPositionAsync({});
-    return { lat: p.coords.latitude, lon: p.coords.longitude };
-  } catch { return null; }
+async function here(): Promise<{ lat: number; lon: number; acc: number } | null> {
+  if (Platform.OS !== 'web') {
+    try { const L = await import('expo-location'); const { status } = await L.requestForegroundPermissionsAsync(); if (status !== 'granted') return null; } catch { return null; }
+  } else if (typeof navigator === 'undefined' || !navigator.geolocation) return null;
+  // כמה קריאות עד דיוק טוב (בתחנה עם גג – הקריאה הראשונה לרוב רחוקה)
+  return bestFix(7000, 40);
 }
 
 /** התחנה הקרובה (עד 3 ק"מ) */

@@ -110,10 +110,10 @@ export function makeStyles(C: Colors) {
     feedLine: { width: 2, flex: 1, backgroundColor: C.line, marginVertical: 2 },
     leave: { flexDirection: ROW, alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 20, padding: 12 },
     // לשוניות
-    tabs: { flexDirection: ROW, backgroundColor: C.card, borderTopWidth: 1, borderColor: C.line, paddingTop: 8, paddingBottom: Platform.OS === 'ios' ? 28 : 10 },
+    tabs: { flexDirection: ROW, backgroundColor: C.card, borderTopWidth: 1, borderColor: C.line, paddingTop: 8, ...Platform.select({ web: { boxShadow: '0 -6px 20px rgba(6,54,59,.06)' } as object, default: {} }), paddingBottom: Platform.OS === 'ios' ? 28 : 10 },
     tab: { flex: 1, alignItems: 'center', gap: 3, paddingVertical: 4 },
-    tabText: { fontFamily: F.m, fontSize: 12 },
-    badge: { position: 'absolute', top: -4, right: -10, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: C.coral, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+    tabText: { fontFamily: F.m, fontSize: 11.5 },
+    badge: { position: 'absolute', top: -5, right: 4, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: C.coral, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
     badgeText: { fontFamily: F.b, fontSize: 11, color: '#fff' },
     // צ'אט
     bubble: { maxWidth: '80%', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 18, marginTop: 6 },

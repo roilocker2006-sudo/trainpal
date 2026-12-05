@@ -211,11 +211,11 @@ export default function MainScreen({ s, onChange, onReset }: { s: Saved; onChang
           const on = tab === k;
           return (
             <Pressable key={k} onPress={() => { tap(); setTab(k); }} style={st.tab} accessibilityRole="tab" accessibilityState={{ selected: on }}>
-              <View>
-                <Ionicons name={(on ? icon : `${icon}-outline`) as IconName} size={24} color={on ? C.teal : C.mut} />
+              <View style={{ width: 56, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.tealSoft : 'transparent' }}>
+                <Ionicons name={(on ? icon : `${icon}-outline`) as IconName} size={22} color={on ? C.teal : C.mut} />
                 {k === 'chat' && unread > 0 && <View style={st.badge}><Text style={st.badgeText}>{unread}</Text></View>}
               </View>
-              <Text style={[st.tabText, { color: on ? C.teal : C.mut }]}>{label}</Text>
+              <Text style={[st.tabText, { color: on ? C.teal : C.mut, fontFamily: on ? F.b : F.m }]}>{label}</Text>
             </Pressable>
           );
         })}

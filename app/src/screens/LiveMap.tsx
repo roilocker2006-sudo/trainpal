@@ -37,6 +37,8 @@ async function tileOk(i: number) {
   } catch { return false; }
 }
 
+// מפה רגועה יותר: צבעים מעומעמים כדי שהמסלול, הרכבת והנקודה הכחולה יבלטו
+const TILE_LOOK = (Platform.OS === 'web' ? { filter: 'saturate(.5) contrast(.93) brightness(1.05)' } : {}) as object;
 type Pt = { lat: number; lon: number };
 const dur = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} ש׳${m % 60 ? ` ${m % 60} דק׳` : ''}` : `${m} דק׳`);
 type Stop = { name: string; min: number; lat: number; lon: number };
@@ -88,6 +90,20 @@ function timeAt(segs: Pt[][], stops: Stop[], p: Pt): { min: number; off: number 
   return r ? { min: r.min, off: r.d } : null;
 }
 
+/** הנקודה הקרובה על הקו למיקום שלי (להצמדה למסילה כשנוסעים) */
+function snapTo(segs: Pt[][], p: Pt): { at: Pt; d: number } | null {
+  let best: { at: Pt; d: number } | null = null;
+  for (const pts of segs) for (let k = 0; k + 1 < pts.length; k++) {
+    const A = pts[k], B = pts[k + 1], kx = Math.cos((A.lat * Math.PI) / 180);
+    const bx = (B.lon - A.lon) * kx, by = B.lat - A.lat, px = (p.lon - A.lon) * kx, py = p.lat - A.lat;
+    const u = Math.max(0, Math.min(1, (px * bx + py * by) / (bx * bx + by * by || 1)));
+    const at = { lat: A.lat + (B.lat - A.lat) * u, lon: A.lon + (B.lon - A.lon) * u };
+    const d = mlen(p, at) * 1000;
+    if (!best || d < best.d) best = { at, d };
+  }
+  return best;
+}
+
 export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDelay }: Props) {
   const { st, C } = useT();
   const [W, setW] = useState(0);
@@ -113,7 +129,12 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
   const delay = dls.length ? dls[dls.length >> 1] : 0;
   const tr0 = trip.train ? trainNow(stops, +trip.train.split('@')[1], delay) : null;
   // מיקום הרכבת לאורך הקו (ולא בקו ישר)
-  const tr = tr0 && tr0.state === 'riding' && segs[tr0.seg] ? { ...tr0, at: along(segs[tr0.seg], tr0.f) } : tr0;
+  const tr1 = tr0 && tr0.state === 'riding' && segs[tr0.seg] ? { ...tr0, at: along(segs[tr0.seg], tr0.f) } : tr0;
+  // אני ברכבת ויש GPS טוב ליד המסילה: הנקודה שלי "נצמדת" למסילה, והרכבת מוצגת איפה שאני באמת
+  const snap = me && !me.stale && riding && me.acc < 150 ? snapTo(segs, me) : null;
+  const onTrack = !!snap && snap.d < Math.max(300, me!.acc * 1.5); // הקו בין תחנות ישר, המסילה האמיתית מתעקלת
+  const meAt: Pt | null = me ? (onTrack ? snap!.at : me) : null;
+  const tr = tr1 && onTrack && tr1.state !== 'arrived' ? { ...tr1, at: snap!.at, live: true } : tr1;
   const riders = people.filter(m => m.car > 0 || m.last);
   // אני על הרכבת ויש GPS: משווים את המקום שלי ללוח הזמנים ומדווחים לחברים כמה הרכבת מאחרת
   const meK = me ? `${me.lat.toFixed(4)},${me.lon.toFixed(4)}` : '';
@@ -167,7 +188,7 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
   const meKey = me ? `${me.lat},${me.lon}` : '';
   const trKey = tr ? `${tr.at.lat.toFixed(5)},${tr.at.lon.toFixed(5)}` : '';
   useEffect(() => {
-    const p = follow === 'me' ? me : follow === 'train' ? tr?.at : null;
+    const p = follow === 'me' ? meAt : follow === 'train' ? tr?.at : null;
     if (!p) return;
     const q = project(p.lat, p.lon, z); setC([q[0], q[1] + 10]);
   }, [follow, meKey, trKey, z]);
@@ -239,7 +260,7 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
   const meR = me ? Math.min(140, Math.max(10, me.acc / ((156543.03 * Math.cos((me.lat * Math.PI) / 180)) / 2 ** z))) : 0;
   const status = (!trip.train ? `${short(trip.from)} ← ${short(trip.to)}`
     : !tr ? 'אין מידע על הרכבת היום'
-    : tr.state === 'before' ? `הרכבת עוד לא יצאה · יוצאת בעוד ${dur(tr.mins)}`
+    : tr.state === 'before' ? `יוצאת בעוד ${dur(tr.mins)}`
     : tr.state === 'arrived' ? `הרכבת הגיעה ל${short(trip.to)}`
     : `הרכבת בדרך ל${short(tr.next.name)} · עוד ${dur(tr.mins)}`)
     + (tr && tr.state !== 'arrived' && delay >= 2 ? ` · מאחרת ${delay} דק'` : '');
@@ -258,7 +279,7 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
       <View ref={isFull ? fullRef : boxRef} onLayout={isFull ? undefined : e => setW(e.nativeEvent.layout.width)} {...pan.panHandlers}
         style={[{ height: h, backgroundColor: '#e8eef0', overflow: 'hidden' }, Platform.OS === 'web' && ({ touchAction: 'none', cursor: 'grab', userSelect: 'none' } as object)]}>
         <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, transform: [{ translateX: (ps.mx - w / 2) * (1 - ps.s) }, { translateY: (ps.my - h / 2) * (1 - ps.s) }, { scale: ps.s }] }}>
-          {tiles.map(t => <Image key={`${z}/${t.x}/${t.y}/${t.l}`} source={{ uri: PROVIDERS[prov].url(z, t.x, t.y) }} onError={() => { if (++errs.current >= 4) nextProv(); }} style={{ position: 'absolute', [L]: t.l, top: t.t, width: TILE, height: TILE }} />)}
+          {tiles.map(t => <Image key={`${z}/${t.x}/${t.y}/${t.l}`} source={{ uri: PROVIDERS[prov].url(z, t.x, t.y) }} onError={() => { if (++errs.current >= 4) nextProv(); }} style={[{ position: 'absolute', [L]: t.l, top: t.t, width: TILE, height: TILE }, TILE_LOOK]} />)}
 
           {/* המסלול – כמו במוביט: קו עבה עם שוליים לבנים, מה שהרכבת כבר עברה באפור */}
           {[0, 1].map(layer => segs.map((seg, si) => {
@@ -281,11 +302,18 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
           })}
 
           {/* אני – נקודה כחולה */}
-          {me && (() => {
-            const [x, y] = scr(me);
+          {me && meAt && !(tr as any)?.live && (() => {
+            const [x, y] = scr(meAt);
+            const blue = me.stale ? '#8a96a3' : '#1a73e8';
+            const hd = me.heading;
             return (
-              <View style={{ position: 'absolute', [L]: x - meR, top: y - meR, width: meR * 2, height: meR * 2, borderRadius: meR, backgroundColor: 'rgba(26,115,232,.15)', borderWidth: 1, borderColor: 'rgba(26,115,232,.35)', alignItems: 'center', justifyContent: 'center' }}>
-                <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: '#1a73e8', borderWidth: 3, borderColor: '#fff', shadowColor: '#000', shadowOpacity: .3, shadowRadius: 3 }} />
+              <View style={{ position: 'absolute', [L]: x - meR, top: y - meR, width: meR * 2, height: meR * 2, borderRadius: meR, backgroundColor: me.stale ? 'rgba(138,150,163,.15)' : 'rgba(26,115,232,.13)', borderWidth: 1, borderColor: me.stale ? 'rgba(138,150,163,.4)' : 'rgba(26,115,232,.3)', alignItems: 'center', justifyContent: 'center' }}>
+                {hd != null && !me.stale && (
+                  <View style={{ position: 'absolute', width: 44, height: 44, alignItems: 'center', transform: [{ rotate: `${L === 'left' ? hd : -hd}deg` }] }}>
+                    <View style={{ width: 0, height: 0, borderLeftWidth: 13, borderRightWidth: 13, borderBottomWidth: 22, borderLeftColor: 'transparent', borderRightColor: 'transparent', borderBottomColor: 'rgba(26,115,232,.45)' }} />
+                  </View>
+                )}
+                <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: blue, borderWidth: 3, borderColor: '#fff', shadowColor: '#000', shadowOpacity: .3, shadowRadius: 3 }} />
               </View>
             );
           })()}
@@ -295,7 +323,7 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
             const [x, y] = scr(tr.at);
             return (
               <View style={{ position: 'absolute', [L]: x - 60, top: y - 18, width: 120, alignItems: 'center' }}>
-                <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: C.deep, borderWidth: 3, borderColor: '#fff', alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: .3, shadowRadius: 4 }}>
+                <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: C.deep, borderWidth: 3, borderColor: (tr as any).live ? '#1a73e8' : '#fff', alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: .3, shadowRadius: 4 }}>
                   <Ionicons name="train" size={18} color="#fff" />
                 </View>
                 {riders.length > 0 && (
@@ -322,7 +350,7 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
             ['add', () => zoom(1), 'הגדלה'],
             ['remove', () => zoom(-1), 'הקטנה'],
             ...(tr ? [['train', () => { centerOn(tr.at); setFollow('train'); }, 'הרכבת'] as const] : []),
-            ...(me ? [[follow === 'me' ? 'navigate' : 'locate', () => { centerOn(me, Math.max(z, 15)); setFollow('me'); }, 'המיקום שלי'] as const] : []),
+            ...(me && meAt ? [[follow === 'me' ? 'navigate' : 'locate', () => { centerOn(meAt, Math.max(z, 15)); setFollow('me'); }, 'המיקום שלי'] as const] : []),
             ['scan-outline', () => { tap(); setFollow(null); fit([...segs.flat(), ...(me ? [me] : [])]); }, 'כל המסלול'],
           ] as [keyof typeof Ionicons.glyphMap, () => void, string][]).map(([icon, fn, label]) => (
             <Pressable key={label} onPress={fn} accessibilityLabel={label} style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: (label === 'המיקום שלי' && follow === 'me') || (label === 'הרכבת' && follow === 'train') ? '#e3efff' : '#fff', alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: .15, shadowRadius: 4 }}>
@@ -339,7 +367,12 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
   return (
     <View style={[st.card, { padding: 0, overflow: 'hidden' }]}>
       {map(W, H, false)}
-      <Text style={[st.hint, { textAlign: 'center', paddingTop: 8, fontSize: 12 }]}>גוררים כדי לזוז · שתי אצבעות או הקשה כפולה לזום</Text>
+      {me ? (
+        <View style={[st.rowC, { gap: 8, justifyContent: 'center', paddingTop: 9 }]}>
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: me.stale ? C.mut : me.acc <= 25 ? C.green : me.acc <= 80 ? C.amber : C.red }} />
+          <Text style={[st.hint, { fontSize: 12 }]}>{me.stale ? 'מחפש אות GPS…' : onTrack ? `על המסילה · דיוק ±${Math.round(me.acc)} מ׳` : me.acc <= 25 ? `מיקום מדויק · ±${Math.round(me.acc)} מ׳` : me.acc <= 80 ? `מיקום בינוני · ±${Math.round(me.acc)} מ׳` : `מיקום חלש · ±${Math.round(me.acc)} מ׳ – צאו לשטח פתוח`}</Text>
+        </View>
+      ) : <Text style={[st.hint, { textAlign: 'center', paddingTop: 8, fontSize: 12 }]}>גוררים כדי לזוז · שתי אצבעות או הקשה כפולה לזום</Text>}
       {!gps && onGps && (
         <Pressable onPress={onGps} style={[st.rowC, { gap: 10, padding: 14 }]}>
           <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: '#1a73e8', borderWidth: 2, borderColor: '#fff' }} />
