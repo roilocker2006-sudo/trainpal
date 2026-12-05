@@ -28,6 +28,7 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
   // אורך הרכבת: מה שמישהו בקבוצה יודע, אחרת לומדים מהקרון הכי רחוק שדווח
   const known = Math.max(0, ...onMyTrain.map(m => m.cars || 0));
   const maxCar = Math.max(1, ...onMyTrain.filter(m => !m.last).map(m => m.car));
+  const inCar = !!s.last || s.car > 0; // עד שעולים לקרון – לא מופיעים באף קרון
   const anyLast = onMyTrain.some(m => m.last);
   const unknown = !known;
   const cars = known ? Math.max(known, maxCar) : Math.max(4, maxCar + (anyLast ? 1 : 0));
@@ -47,15 +48,15 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
   const tk = tripKey(s.trip);
   const board = (car: number | null, last = false) => onChange({ ...s, boarded: tk, ...(car ? { car, last, cars: last ? car : s.cars, approx: false, seatId: '' } : {}) });
   const untilDep = minutesUntil(s.trip.time);
-  const askBoard = !counting && s.boarded !== tk && s.asked !== tk && untilDep !== null && untilDep <= 2 && untilDep >= -3;
+  const askBoard = !counting && !s.gps && !inCar && s.boarded !== tk && s.asked !== tk && untilDep !== null && untilDep <= 2 && untilDep >= -3;
   // קרון המפגש – ההצעה האחרונה בקבוצה
   const meetBy = onMyTrain.filter(m => m.meet).sort((a, b) => (b.meetTs ?? 0) - (a.meetTs ?? 0))[0];
   const meet = meetBy?.meet === 99 ? cars : meetBy?.meet ?? 0;
   const meetLast = meetBy?.meet === 99;
   // מישהו כבר ברכבת: עלינו (או שהרכבת כבר יצאה), או שחבר כבר הזמין לקרון שלו
-  const onBoard = s.boarded === tk || (untilDep !== null && untilDep < 0);
+  const onBoard = inCar;
   const showMeet = !!meet || onBoard;
-  const walk = (n: number) => { const d = n - myCar; return d === 0 ? 'אתם כבר שם 🎉' : `${d > 0 ? 'לכו אחורה' : 'לכו קדימה'} ${Math.abs(d) === 1 ? 'קרון אחד' : `${Math.abs(d)} קרונות`}`; };
+  const walk = (n: number) => { if (!inCar) return `${where(n, cars)} של הרכבת`; const d = n - myCar; return d === 0 ? 'אתם כבר שם 🎉' : `${d > 0 ? 'לכו אחורה' : 'לכו קדימה'} ${Math.abs(d) === 1 ? 'קרון אחד' : `${Math.abs(d)} קרונות`}`; };
 
   // המלצה: הקרון הכי פנוי לפי דיווחים
   const reported = Array.from({ length: cars }, (_, i) => i + 1).map(n => ({ n, l: carLoad(byCar(n)) })).filter(x => x.l > 0);
@@ -118,7 +119,7 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
             {friends.map(m => {
               const same = tripKey(m) === tripKey(s.trip);
               return (
-                <Pressable key={m.id} onPress={() => { tap(); onFriend(m); }} style={{ alignItems: 'center', width: 66 }} accessibilityLabel={`${m.name}, ${same ? `קרון ${m.car}` : 'ברכבת אחרת'}`}>
+                <Pressable key={m.id} onPress={() => { tap(); onFriend(m); }} style={{ alignItems: 'center', width: 66 }} accessibilityLabel={`${m.name}, ${same ? (m.car ? `קרון ${m.car}` : 'עוד לא עלה') : 'ברכבת אחרת'}`}>
                   <PopIn>
                     <View>
                       <Avatar m={m} size={54} />
@@ -126,7 +127,7 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
                     </View>
                   </PopIn>
                   <Text style={st.friendName} numberOfLines={1}>{m.name}</Text>
-                  <Text style={st.friendCar}>{same ? `${m.last ? 'קרון אחרון' : `${m.approx ? '~' : ''}קרון ${m.car}`}${m.floor ? (m.floor === 2 ? ' ↑' : ' ↓') : ''}` : 'רכבת אחרת'}</Text>
+                  <Text style={st.friendCar}>{same ? `${m.last ? 'קרון אחרון' : (m.car ? `${m.approx ? '~' : ''}קרון ${m.car}` : 'בדרך')}${m.floor ? (m.floor === 2 ? ' ↑' : ' ↓') : ''}` : 'רכבת אחרת'}</Text>
                   {same && m.seat && <Text style={[st.friendCar, { color: C.green, fontFamily: F.m }]}>מקום פנוי</Text>}
                 </Pressable>
               );
@@ -184,7 +185,7 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
             <Ionicons name="help-circle" size={22} color={C.teal} />
             <View style={{ flex: 1 }}>
               <Text style={[st.body, st.bold]}>לא יודעים באיזה קרון אתם?</Text>
-              <Text style={st.hint}>{help ? 'בחרו מה שנכון, והמספר ייקבע לבד' : `עכשיו: ${s.last ? 'הקרון האחרון' : `קרון ${s.car} · ${where(s.car, cars)}`}`}</Text>
+              <Text style={st.hint}>{help ? 'בחרו מה שנכון, והמספר ייקבע לבד' : (inCar ? `עכשיו: ${s.last ? 'הקרון האחרון' : `קרון ${s.car} · ${where(s.car, cars)}`}` : 'עוד לא עליתם – כשתעלו, בחרו כאן או לחצו על הקרון')}</Text>
             </View>
             <Ionicons name={help ? 'chevron-up' : 'chevron-down'} size={18} color={C.mut} />
           </Pressable>
@@ -272,6 +273,15 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
       </View>
 
       {/* הקרון שלי */}
+      {!inCar ? (
+        <View style={[st.card, st.rowC, { gap: 12 }]}>
+          <Text style={{ fontSize: 28 }}>🚉</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={[st.body, st.bold]}>עוד לא עליתם לרכבת</Text>
+            <Text style={st.hint}>{s.gps ? 'כשהרכבת תצא מהתחנה נשאל באיזה קרון אתם. אפשר גם ללחוץ על הקרון למעלה.' : 'כשתעלו, לחצו על הקרון שלכם למעלה. עד אז החברים רואים שאתם בדרך.'}</Text>
+          </View>
+        </View>
+      ) : (
       <View style={st.card}>
         <Text style={st.h3}>כמה עמוס {s.last ? 'בקרון האחרון' : `בקרון ${s.car}`}?</Text>
         <Text style={[st.hint, { marginTop: 4 }]}>הדיווח עוזר לחברים לבחור איפה לעלות</Text>
@@ -331,10 +341,11 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
         {notes.map(m => (
           <View key={m.id} style={st.noteRow}>
             <Avatar m={m} size={30} />
-            <Text style={[st.body, { flex: 1 }]}><Text style={st.bold}>{m.name}</Text> · קרון {m.car}: {m.note}</Text>
+            <Text style={[st.body, { flex: 1 }]}><Text style={st.bold}>{m.name}</Text> · {m.last ? 'הקרון האחרון' : m.car ? `קרון ${m.car}` : 'בדרך'}: {m.note}</Text>
           </View>
         ))}
       </View>
+      )}
 
       {needs.length > 0 && (
         <View style={st.card}>
@@ -344,7 +355,7 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
             return (
               <View key={m.id} style={st.noteRow}>
                 <View style={[st.feedIcon, { backgroundColor: '#1d7cc4' }]}><Ionicons name={n.icon} size={14} color="#fff" /></View>
-                <Text style={[st.body, { flex: 1 }]}><Text style={st.bold}>{m.name}</Text> עם {n.label} · קרון {m.car}</Text>
+                <Text style={[st.body, { flex: 1 }]}><Text style={st.bold}>{m.name}</Text> עם {n.label} · {m.last ? 'הקרון האחרון' : m.car ? `קרון ${m.car}` : 'בדרך'}</Text>
               </View>
             );
           })}
@@ -357,7 +368,7 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
           {others.map(m => (
             <View key={m.id} style={st.noteRow}>
               <Avatar m={m} size={30} />
-              <Text style={[st.body, { flex: 1 }]}><Text style={st.bold}>{m.name}</Text> · {short(m.from)} ← {short(m.to)}, {m.time}, קרון {m.car}</Text>
+              <Text style={[st.body, { flex: 1 }]}><Text style={st.bold}>{m.name}</Text> · {short(m.from)} ← {short(m.to)}, {m.time}{m.car ? `, קרון ${m.car}` : ''}</Text>
             </View>
           ))}
         </View>

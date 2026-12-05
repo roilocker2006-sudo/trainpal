@@ -58,7 +58,7 @@ export default function SetupScreen({ initial, onDone }: { initial: Saved | null
     onDone(withDefaults({
       ...(initial ?? {}),
       id: initial?.id ?? newId(), name: name.trim(), color: initial?.color ?? COLORS[Math.floor(Math.random() * COLORS.length)],
-      group: (group.trim() || newCode()).toUpperCase(), trip, cars, car: cars ? Math.min(initial?.car ?? 1, cars) : initial?.car ?? 1, load: 0, joinedAt: Date.now(), gps,
+      group: (group.trim() || newCode()).toUpperCase(), trip, cars, car: 0, last: false, seatId: '', boarded: '', asked: '', load: 0, joinedAt: Date.now(), gps,
     }));
   };
 

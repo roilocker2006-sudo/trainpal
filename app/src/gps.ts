@@ -92,9 +92,15 @@ export function useDeparture(opts: { enabled: boolean; from: string; next: strin
       // התחלנו לנסוע: התרחקנו מנקודת העמידה במהירות של רכבת
       const last = prevs[prevs.length - 1];
       const speed = dist(last, s) / Math.max(1, (s.t - last.t) / 1000);
+      // עמדו לפחות 45 שניות במקום אחד (לא רמזור או פקק)
+      const span = Math.max(...core.map(x => x.t)) - Math.min(...core.map(x => x.t));
+      if (span < 45000) return;
       if (dist(c, s) > 80 && speed > 6) {
         const off = alongTrack(c.lat, c.lon, from, next);
-        if (off == null) return;
+        const now = alongTrack(s.lat, s.lon, from, next);
+        if (off == null || now == null) return;
+        // זזים לאורך המסילה לכיוון התחנה הבאה – לא ברכב על כביש צדדי
+        if (now - off < 0.7 * dist(c, s)) return;
         fired = true;
         const acc = Math.max(3, Math.sqrt(1 / W) * 2); // דיוק משוער של הממוצע (שגיאות GPS תלויות זו בזו, אז לא מחלקים בשורש מלא)
         cb.current({ offset: off, acc, at: Date.now() });

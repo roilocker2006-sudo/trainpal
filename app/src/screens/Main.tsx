@@ -58,9 +58,9 @@ export default function MainScreen({ s, onChange }: { s: Saved; onChange: (s: Sa
     const minutes = Math.max(1, Math.min(600, Math.round((Date.now() - s.joinedAt) / 60000)));
     const friends = Object.values(members).filter(m => m.id !== s.id && tripKey(m) === tripKey(s.trip)).map(m => m.name);
     const st0 = s.stats;
-    const cars = { ...st0.cars, [s.car]: (st0.cars[s.car] ?? 0) + 1 };
+    const cars = s.car > 0 ? { ...st0.cars, [s.car]: (st0.cars[s.car] ?? 0) + 1 } : st0.cars;
     onChange({
-      ...s, load: 0, note: '', seat: false, approx: false, meet: 0, meetTs: 0, seatId: '', last: false, joinedAt: Date.now(),
+      ...s, load: 0, note: '', seat: false, approx: false, meet: 0, meetTs: 0, seatId: '', last: false, car: 0, boarded: '', asked: '', joinedAt: Date.now(),
       stats: { trips: st0.trips + 1, minutes: st0.minutes + minutes, friends: Array.from(new Set([...st0.friends, ...friends])).slice(-100), cars },
     });
     setSummary({ minutes, friends, car: s.car });
@@ -145,7 +145,7 @@ export default function MainScreen({ s, onChange }: { s: Saved; onChange: (s: Sa
               )}
               <View style={st.perf} />
               <View style={st.between}>
-                <Text style={st.meta}>הקרון שלך: <Text style={{ fontFamily: F.x, color: C.coral, fontSize: 16 }}>{s.last ? 'האחרון' : s.car}</Text>{s.floor ? (s.floor === 2 ? ' · עליונה' : ' · תחתונה') : ''}</Text>
+                <Text style={st.meta}>הקרון שלך: <Text style={{ fontFamily: F.x, color: C.coral, fontSize: 16 }}>{s.last ? 'האחרון' : s.car || 'עוד לא עלית'}</Text>{s.floor ? (s.floor === 2 ? ' · עליונה' : ' · תחתונה') : ''}</Text>
                 <View style={[st.rowC, { gap: 14 }]}>
                   <Pressable onPress={arrive} hitSlop={10} style={[st.rowC, { gap: 4 }]}>
                     <Ionicons name="flag" size={16} color={C.coral} />
@@ -228,7 +228,7 @@ function EditTrip({ s, onSave, onCancel }: { s: Saved; onSave: (s: Saved) => voi
         <Pressable onPress={onCancel} hitSlop={12}><Ionicons name="close" size={26} color={C.ink} /></Pressable>
       </View>
       <TripFields trip={t} onChange={setT} favorites={s.favorites} cars={cars} onCars={setCars} />
-      <Btn label="שמירה" icon="checkmark" onPress={() => t.from !== t.to && onSave({ ...s, trip: t, cars, car: cars ? Math.min(s.car, cars) : s.car, load: 0, joinedAt: Date.now() })} />
+      <Btn label="שמירה" icon="checkmark" onPress={() => t.from !== t.to && onSave({ ...s, trip: t, cars, car: 0, last: false, seatId: '', boarded: '', asked: '', load: 0, joinedAt: Date.now() })} />
     </ScrollView>
   );
 }
@@ -237,7 +237,7 @@ function EditTrip({ s, onSave, onCancel }: { s: Saved; onSave: (s: Saved) => voi
 function DepartSheet({ train, suggest, friends, maxCar, onPick, onLater }: { train?: string; suggest: { cars: number[]; sure: boolean } | null; friends: Member[]; maxCar: number; onPick: (car: number, last?: boolean) => void; onLater: () => void }) {
   const { st, C } = useT();
   const byCar = new Map<number, Member[]>();
-  friends.filter(f => !f.last).forEach(f => byCar.set(f.car, [...(byCar.get(f.car) ?? []), f]));
+  friends.filter(f => !f.last && f.car > 0).forEach(f => byCar.set(f.car, [...(byCar.get(f.car) ?? []), f]));
   return (
     <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.5)', justifyContent: 'flex-end' }}>
       <View style={[st.card, { borderBottomLeftRadius: 0, borderBottomRightRadius: 0, paddingBottom: 36, marginTop: 0 }]}>
@@ -296,7 +296,7 @@ function FriendSheet({ m, myTrip, sameTrain, onClose, onPoke, onShow }: { m: Mem
           <Avatar m={m} size={72} badges />
           <Text style={[st.h1, { marginTop: 10, textAlign: 'center' }]}>{m.name}</Text>
           <Text style={[st.hint, { textAlign: 'center' }]}>
-            {sameTrain && (m.from !== myTrip.from || m.to !== myTrip.to) ? `${short(m.from)} ← ${short(m.to)} · ` : ''}{sameTrain ? `${m.last ? 'הקרון האחרון' : `${m.approx ? 'בערך ' : ''}קרון ${m.car}`}${m.floor ? (m.floor === 2 ? ' · קומה עליונה' : ' · קומה תחתונה') : ''}${m.seatId ? ` · ${seatName(m.seatId)}` : ''}${m.seat ? ' · יש מקום פנוי לידו/ה' : ''}` : `${short(m.from)} ← ${short(m.to)}, ${m.time}`}
+            {sameTrain && (m.from !== myTrip.from || m.to !== myTrip.to) ? `${short(m.from)} ← ${short(m.to)} · ` : ''}{sameTrain ? `${m.last ? 'הקרון האחרון' : (m.car ? `${m.approx ? 'בערך ' : ''}קרון ${m.car}` : 'עוד לא עלה/תה לרכבת')}${m.floor ? (m.floor === 2 ? ' · קומה עליונה' : ' · קומה תחתונה') : ''}${m.seatId ? ` · ${seatName(m.seatId)}` : ''}${m.seat ? ' · יש מקום פנוי לידו/ה' : ''}` : `${short(m.from)} ← ${short(m.to)}, ${m.time}`}
           </Text>
           {!!m.note && <Text style={[st.body, { textAlign: 'center', marginTop: 6 }]}>“{m.note}”</Text>}
         </View>
@@ -308,7 +308,7 @@ function FriendSheet({ m, myTrip, sameTrain, onClose, onPoke, onShow }: { m: Mem
             </Pressable>
           ))}
         </View>
-        {sameTrain && <Btn label={`הראו לי את קרון ${m.car}`} icon="locate" onPress={onShow} />}
+        {sameTrain && (m.car > 0 || m.last) && <Btn label={`הראו לי את קרון ${m.car}`} icon="locate" onPress={onShow} />}
       </Pressable>
     </Pressable>
   );
@@ -350,7 +350,7 @@ function Summary({ minutes, friends, car, stats, onNew, onClose }: { minutes: nu
         <View style={[st.row, { gap: 6 }]}>{conf.map((c, i) => <Text key={i} style={{ fontSize: 26, transform: [{ rotate: `${(i - 2) * 12}deg` }] }}>{c}</Text>)}</View>
         <Text style={[st.h1, { marginTop: 10, textAlign: 'center' }]}>הגעת! נסיעה טובה הייתה</Text>
         <View style={[st.row, { gap: 10, marginTop: 20, alignSelf: 'stretch' }]}>
-          {[[`${minutes}`, 'דקות'], [`${car}`, 'קרון'], [`${friends.length}`, 'חברים איתך']].map(([v, l]) => (
+          {[[`${minutes}`, 'דקות'], [car ? `${car}` : '–', 'קרון'], [`${friends.length}`, 'חברים איתך']].map(([v, l]) => (
             <View key={l} style={{ flex: 1, alignItems: 'center', backgroundColor: C.tealSoft, borderRadius: 16, paddingVertical: 12 }}>
               <Text style={[st.carNo, { textAlign: 'center', fontSize: 28, color: C.teal }]}>{v}</Text>
               <Text style={st.hint}>{l}</Text>

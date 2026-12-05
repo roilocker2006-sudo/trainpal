@@ -21,7 +21,7 @@ export type Poke = { id: string; from: string; to: string; name: string; color: 
 export type PokeKind = 'wave' | 'come' | 'save' | 'where';
 export const POKES: Record<PokeKind, { icon: string; text: (car: number) => string; label: string }> = {
   wave: { icon: '👋', label: 'נפנוף', text: () => 'מנפנף/ת לך' },
-  come: { icon: '🚃', label: 'בוא/י לקרון שלי', text: car => `קורא/ת לך לקרון ${car}` },
+  come: { icon: '🚃', label: 'בוא/י לקרון שלי', text: car => car ? `קורא/ת לך לקרון ${car}` : 'קורא/ת לך' },
   save: { icon: '💺', label: 'תשמור/י לי מקום', text: () => 'מבקש/ת שתשמור/י מקום' },
   where: { icon: '🔎', label: 'איפה את/ה?', text: () => 'שואל/ת איפה את/ה' },
 };
@@ -83,8 +83,8 @@ export function useGroup(groupCode: string | null, me: Member | null) {
     for (const [id, m] of Object.entries(next)) {
       if (id === myId) continue;
       const o = old[id];
-      if (!o) push('join', `${m.name} התחבר/ה · קרון ${m.car}`);
-      else if (o.car !== m.car || !!o.last !== !!m.last || tripKey(o) !== tripKey(m)) push('move', `${m.name} עבר/ה ${m.last ? 'לקרון האחרון' : `לקרון ${m.car}`}`);
+      if (!o) push('join', `${m.name} התחבר/ה · ${m.last ? 'הקרון האחרון' : m.car ? `קרון ${m.car}` : 'עוד לא ברכבת'}`);
+      else if (o.car !== m.car || !!o.last !== !!m.last || tripKey(o) !== tripKey(m)) { if (m.last || m.car) push('move', `${m.name} ${o.car || o.last ? 'עבר/ה' : 'עלה/תה'} ${m.last ? 'לקרון האחרון' : `לקרון ${m.car}`}`); }
       else if (m.meet && m.meetTs !== o.meetTs) push('move', `📍 ${m.name} מזמין/ה את כולם ${m.meet === 99 ? 'לקרון האחרון' : `לקרון ${m.meet}`}`)
       else if (o.load !== m.load && m.load === 3) push('move', `${m.name}: קרון ${m.car} עמוס`);
     }
@@ -148,7 +148,7 @@ export function useGroup(groupCode: string | null, me: Member | null) {
     chan.current?.track(me);
     // שמירת דיווח עומס (לא חוסם; אם הטבלה לא קיימת פשוט מתעלמים)
     const k = `${tripKey(me)}|${me.car}|${me.load}`;
-    if (me.load > 0 && k !== lastLoad.current) {
+    if (me.load > 0 && me.car > 0 && k !== lastLoad.current) {
       lastLoad.current = k;
       supabase!.from('load_reports').insert({ from_station: me.from, to_station: me.to, dep_time: me.time, car: me.car, load: me.load }).then(() => {}, () => {});
     }
@@ -186,7 +186,7 @@ function cleanMember(x: any): Member | null {
   const need = ['', 'wheelchair', 'stroller', 'bike'].includes(x.need) ? x.need : '';
   return {
     id: str(x.id, 40), name: str(x.name, 20) || 'חבר/ה', color: COLOR.test(x.color) ? x.color : '#2a9d8f',
-    car: num(x.car, 1, 16, 1), note: str(x.note, 60), load: num(x.load, 0, 3, 0), floor: num(x.floor, 0, 2, 0) as Floor,
+    car: num(x.car, 0, 16, 0), note: str(x.note, 60), load: num(x.load, 0, 3, 0), floor: num(x.floor, 0, 2, 0) as Floor,
     need, cars: num(x.cars, 0, 16, 0), last: x.last === true, emoji: str(x.emoji, 8), seat: x.seat === true, approx: x.approx === true, seatId: typeof x.seatId === 'string' && /^[ULS]-\d{1,2}-[A-D]$/.test(x.seatId) ? x.seatId : undefined, meet: x.meet === 99 ? 99 : num(x.meet, 0, 16, 0), meetTs: num(x.meetTs, 0, 9e15, 0),
     from: str(x.from, 40), to: str(x.to, 40), time: str(x.time, 5), train: x.train ? str(x.train, 30) : undefined, arr: x.arr ? str(x.arr, 5) : undefined,
   };
