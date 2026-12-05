@@ -17,8 +17,24 @@ export const nowHM = (plus = 0) => {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 };
 export const short = (s: string) => s.replace('תל אביב', 'ת״א').replace('ירושלים', 'י־ם');
-export const tap = () => { if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {}); };
-export const buzz = () => { if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {}); };
+// רטט קטן בלחיצה. בדפדפן: אנדרואיד דרך vibrate; באייפון (ספארי 18+) דרך "מתג" נסתר – הדרך היחידה לרטט בדפדפן של אייפון
+let sw: HTMLLabelElement | null = null;
+const webHaptic = (ms: number) => {
+  try {
+    const n = navigator as any;
+    if (n.vibrate) { n.vibrate(ms); return; }
+    if (!/iP(hone|ad|od)/.test(n.userAgent)) return;
+    if (!sw) {
+      sw = document.createElement('label');
+      const i = document.createElement('input'); i.type = 'checkbox'; i.setAttribute('switch', '');
+      sw.appendChild(i); sw.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;left:-9px;top:0';
+      document.body.appendChild(sw);
+    }
+    sw.click();
+  } catch {}
+};
+export const tap = () => { if (Platform.OS !== 'web') Haptics.selectionAsync().catch(() => {}); else webHaptic(8); };
+export const buzz = () => { if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {}); else webHaptic(25); };
 export const hhmm = (ts: number) => new Date(ts).toTimeString().slice(0, 5);
 export const sameTrip = (a: Trip, b: Trip) => a.from === b.from && a.to === b.to && a.time === b.time && a.train === b.train;
 

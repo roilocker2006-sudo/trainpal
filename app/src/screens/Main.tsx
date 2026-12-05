@@ -209,11 +209,11 @@ export default function MainScreen({ s, onChange, onReset }: { s: Saved; onChang
       <Toast item={tab === 'chat' && feed[0]?.kind === 'msg' ? undefined : feed[0]} />
 
       {tab !== 'train' && header}
-      <View style={{ flex: 1 }}>
+      <FadeIn key={tab}>
         {tab === 'train' && <TrainTab header={header} focus={focus} setFocus={setFocus} onFriend={setFriend} s={s} onChange={onChange} members={members} feed={feed} share={share} openChat={openChat} onEditTrip={() => setEditTrip(true)} />}
         {tab === 'chat' && <ChatTab messages={messages} meId={s.id} send={send} draft={draft} clearDraft={() => setDraft('')} />}
         {tab === 'me' && <ProfileTab s={s} onChange={onChange} share={share} leave={() => onChange({ ...s, group: '' })} reset={onReset} />}
-      </View>
+      </FadeIn>
 
       {/* לשוניות */}
       <View style={st.tabs}>
@@ -404,4 +404,11 @@ function Summary({ minutes, friends, car, stats, onNew, onClose }: { minutes: nu
       </Animated.View>
     </View>
   );
+}
+
+/** מעבר חלק בין הלשוניות: המסך החדש מופיע בעדינות ועולה קצת */
+function FadeIn({ children }: { children: React.ReactNode }) {
+  const v = useRef(new Animated.Value(0)).current;
+  useEffect(() => { Animated.timing(v, { toValue: 1, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(); }, []);
+  return <Animated.View style={{ flex: 1, opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }}>{children}</Animated.View>;
 }
