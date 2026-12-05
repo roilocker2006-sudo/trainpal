@@ -1,0 +1,34 @@
+import { useEffect, useMemo, useState } from 'react';
+import { View, useColorScheme } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { useFonts, Rubik_400Regular, Rubik_500Medium, Rubik_700Bold, Rubik_800ExtraBold } from '@expo-google-fonts/rubik';
+import { Saved, loadOnboarded, loadSaved, persist, setOnboarded } from './src/store';
+import { ThemeCtx, dark, light, makeStyles } from './src/theme';
+import SetupScreen from './src/screens/Setup';
+import MainScreen from './src/screens/Main';
+import Onboarding from './src/screens/Onboarding';
+
+export default function App() {
+  const scheme = useColorScheme();
+  const theme = useMemo(() => { const C = scheme === 'dark' ? dark : light; return { C, st: makeStyles(C), dark: scheme === 'dark' }; }, [scheme]);
+  const [fonts] = useFonts({ Rubik_400Regular, Rubik_500Medium, Rubik_700Bold, Rubik_800ExtraBold });
+  const [saved, setSaved] = useState<Saved | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [intro, setIntro] = useState(false);
+
+  useEffect(() => {
+    Promise.all([loadSaved(), loadOnboarded()]).then(([s, onb]) => { setSaved(s); setIntro(!onb && !s); setLoaded(true); });
+  }, []);
+  const update = (s: Saved | null) => { setSaved(s); persist(s); };
+
+  if (!loaded || !fonts) return <View style={{ flex: 1, backgroundColor: '#06363b' }} />;
+  return (
+    <ThemeCtx.Provider value={theme}>
+      <View style={theme.st.screen}>
+        <StatusBar style="light" />
+        {intro ? <Onboarding onDone={() => { setOnboarded(); setIntro(false); }} /> :
+          saved?.group ? <MainScreen s={saved} onChange={update} /> : <SetupScreen initial={saved} onDone={update} />}
+      </View>
+    </ThemeCtx.Provider>
+  );
+}

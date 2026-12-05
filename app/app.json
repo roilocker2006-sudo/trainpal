@@ -1,0 +1,31 @@
+{
+  "expo": {
+    "name": "TrainPal",
+    "slug": "karon",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#06363b",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-font",
+      "expo-notifications",
+      ["expo-location", { "locationWhenInUsePermission": "TrainPal משתמשת במיקום כדי לזהות שעליתם לרכבת ולהציע באיזה קרון אתם. המיקום לא נשלח לחברים." }]
+    ],
+    "backgroundColor": "#06363b"
+  }
+}

@@ -1,0 +1,141 @@
+import { useState } from 'react';
+import { Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { COLORS } from '../config';
+import { Saved } from '../store';
+import { useIsDemo } from '../live';
+import { TA, useT } from '../theme';
+import { Avatar, Chip, EMOJIS, NEEDS, short, tap } from '../ui';
+import { askPermission } from '../notify';
+import LocationCard from './LocationCard';
+
+export default function ProfileTab({ s, onChange, share, leave }: { s: Saved; onChange: (s: Saved) => void; share: () => void; leave: () => void }) {
+  const { st, C } = useT();
+  const isDemo = useIsDemo(s.group);
+  const [name, setName] = useState(s.name);
+  const isFav = s.favorites.some(f => f.from === s.trip.from && f.to === s.trip.to);
+
+  const toggleFav = () => {
+    tap();
+    const favorites = isFav
+      ? s.favorites.filter(f => !(f.from === s.trip.from && f.to === s.trip.to))
+      : [{ ...s.trip }, ...s.favorites].slice(0, 6);
+    onChange({ ...s, favorites });
+  };
+
+  return (
+    <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}>
+      {/* פרופיל */}
+      <View style={[st.card, { alignItems: 'center' }]}>
+        <Avatar m={{ name: name || '?', color: s.color, emoji: s.emoji }} size={84} />
+        <TextInput style={[st.h1, { textAlign: 'center', marginTop: 10, minWidth: 160, paddingVertical: 4 }]} value={name} onChangeText={setName} maxLength={20}
+          onEndEditing={() => name.trim() && name.trim() !== s.name && onChange({ ...s, name: name.trim() })} />
+        <Text style={st.hint}>לחצו על השם כדי לשנות אותו</Text>
+        <View style={[st.row, { gap: 10, marginTop: 16, flexWrap: 'wrap', justifyContent: 'center' }]}>
+          {COLORS.map(c => (
+            <Pressable key={c} onPress={() => { tap(); onChange({ ...s, color: c }); }} style={[st.swatch, { backgroundColor: c }]} accessibilityLabel="בחירת צבע">
+              {s.color === c && <Ionicons name="checkmark" size={22} color="#fff" />}
+            </Pressable>
+          ))}
+        </View>
+        <Text style={[st.label, { alignSelf: 'stretch' }]}>אימוג׳י במקום אות</Text>
+        <View style={[st.row, { gap: 8, flexWrap: 'wrap', justifyContent: 'center' }]}>
+          {EMOJIS.map(e => (
+            <Pressable key={e || 'none'} onPress={() => { tap(); onChange({ ...s, emoji: e }); }}
+              style={[st.swatch, { backgroundColor: s.emoji === e ? C.tealSoft : 'transparent', borderWidth: 1.5, borderColor: s.emoji === e ? C.teal : C.line }]}>
+              {e ? <Text style={{ fontSize: 20 }}>{e}</Text> : <Text style={[st.bold, { color: C.ink }]}>{(name || '?').slice(0, 1)}</Text>}
+            </Pressable>
+          ))}
+        </View>
+      </View>
+
+      {/* סטטיסטיקות */}
+      <View style={st.card}>
+        <Text style={st.h3}>הנסיעות שלי</Text>
+        <View style={[st.row, { gap: 10, marginTop: 14 }]}>
+          {[
+            [String(s.stats.trips), 'נסיעות'],
+            s.stats.minutes < 60 ? [String(s.stats.minutes), 'דקות'] : [String(Math.round(s.stats.minutes / 6) / 10), 'שעות'],
+            [String(s.stats.friends.length), 'חברים'],
+            [Object.entries(s.stats.cars).sort((a, b) => b[1] - a[1])[0]?.[0] ?? '–', 'קרון אהוב'],
+          ].map(([v, l]) => (
+            <View key={l} style={{ flex: 1, alignItems: 'center', backgroundColor: C.tealSoft, borderRadius: 16, paddingVertical: 12 }}>
+              <Text style={[st.carNo, { textAlign: 'center', fontSize: 24, lineHeight: 28, color: C.teal }]}>{v}</Text>
+              <Text style={[st.hint, { fontSize: 12 }]}>{l}</Text>
+            </View>
+          ))}
+        </View>
+        <Text style={[st.hint, { marginTop: 10 }]}>{s.stats.trips ? 'לחצו "הגעתי" בסוף כל נסיעה כדי לעדכן.' : 'בסוף הנסיעה לחצו "הגעתי" בכרטיס הנסיעה, והנתונים יתחילו להצטבר.'}</Text>
+      </View>
+
+      {/* קבוצה */}
+      <View style={st.card}>
+        <Text style={st.h3}>הקבוצה שלי</Text>
+        <Pressable onPress={share} style={st.rowItem}>
+          <Ionicons name="people" size={22} color={C.teal} />
+          <View style={{ flex: 1 }}>
+            <Text style={[st.body, st.bold, { letterSpacing: 2 }]}>{s.group}</Text>
+            <Text style={st.hint}>שלחו את הקוד לחברים כדי שיצטרפו</Text>
+          </View>
+          <Ionicons name="share-outline" size={20} color={C.mut} />
+        </Pressable>
+        <Pressable onPress={leave} style={[st.rowItem, { borderBottomWidth: 0 }]}>
+          <Ionicons name="exit-outline" size={22} color={C.red} />
+          <Text style={[st.body, { flex: 1, color: C.red }]}>יציאה מהקבוצה</Text>
+        </Pressable>
+      </View>
+
+      {/* מסלולים קבועים */}
+      <View style={st.card}>
+        <Text style={st.h3}>מסלולים קבועים</Text>
+        <Text style={[st.hint, { marginTop: 4 }]}>מופיעים כקיצור כשבוחרים נסיעה</Text>
+        <Pressable onPress={toggleFav} style={st.rowItem}>
+          <Ionicons name={isFav ? 'star' : 'star-outline'} size={22} color={C.amber} />
+          <Text style={[st.body, { flex: 1 }]}>{isFav ? 'המסלול הנוכחי שמור' : 'לשמור את המסלול הנוכחי'}: {short(s.trip.from)} ← {short(s.trip.to)}</Text>
+        </Pressable>
+        {s.favorites.map(f => (
+          <View key={`${f.from}|${f.to}`} style={st.rowItem}>
+            <Ionicons name="train-outline" size={20} color={C.teal} />
+            <Text style={[st.body, { flex: 1 }]}>{short(f.from)} ← {short(f.to)}</Text>
+            <Pressable hitSlop={10} onPress={() => { tap(); onChange({ ...s, favorites: s.favorites.filter(x => !(x.from === f.from && x.to === f.to)) }); }} accessibilityLabel="מחיקת מסלול">
+              <Ionicons name="trash-outline" size={20} color={C.mut} />
+            </Pressable>
+          </View>
+        ))}
+      </View>
+
+      {/* נגישות */}
+      <View style={st.card}>
+        <Text style={st.h3}>נגישות</Text>
+        <Text style={[st.hint, { marginTop: 4 }]}>החברים יראו שאתם צריכים עזרה בעלייה או בירידה</Text>
+        <View style={[st.row, { gap: 8, marginTop: 12, flexWrap: 'wrap' }]}>
+          {NEEDS.map(n => <Chip key={n.v || 'none'} label={n.label} icon={n.icon} on={s.need === n.v} onPress={() => onChange({ ...s, need: n.v })} />)}
+        </View>
+      </View>
+
+      {/* התראות */}
+      <View style={st.card}>
+        <View style={st.between}>
+          <View style={{ flex: 1 }}>
+            <Text style={st.h3}>התראות</Text>
+            <Text style={[st.hint, { marginTop: 4 }]}>כשחבר מתחבר או כותב, גם כשהאפליקציה ברקע</Text>
+          </View>
+          <Switch value={s.notify} trackColor={{ true: C.teal, false: C.off }} thumbColor="#fff"
+            onValueChange={async v => { if (v) await askPermission(); onChange({ ...s, notify: v }); }} />
+        </View>
+      </View>
+
+      <LocationCard on={!!s.gps} onChange={v => onChange({ ...s, gps: v })} />
+
+      {/* אודות */}
+      <View style={st.card}>
+        <Text style={st.h3}>פרטיות</Text>
+        <Text style={[st.body, { color: C.mut, marginTop: 6 }]}>
+          רק מי שיש לו את קוד הקבוצה רואה את השם והקרון שלך, וזה נמחק כשיוצאים מהאפליקציה. דיווחי עומס נשמרים בלי שם ובלי מזהה, כדי לבנות תמונת עומס כללית.
+        </Text>
+        {isDemo && <Text style={[st.hint, { marginTop: 10 }]}>האפליקציה במצב הדגמה. אף מידע לא נשלח לשרת.</Text>}
+      </View>
+      <Text style={[st.hint, { textAlign: 'center', marginTop: 16 }]}>TrainPal · גרסה 1.0</Text>
+    </ScrollView>
+  );
+}

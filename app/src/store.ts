@@ -1,0 +1,28 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { DEFAULT_CARS } from './config';
+import { Floor, Need, Trip } from './useGroup';
+
+export type Saved = {
+  id: string; name: string; color: string; group: string; trip: Trip;
+  car: number; note: string; load: number; floor: Floor; need: Need; cars: number;
+  favorites: Trip[]; notify: boolean;
+  emoji: string; seat: boolean; approx?: boolean; meet?: number; meetTs?: number; boarded?: string; seatId?: string; double?: boolean; last?: boolean; gps?: boolean; asked?: string;
+  joinedAt: number; // מתי התחלתי את הנסיעה הנוכחית
+  stats: Stats;
+};
+export type Stats = { trips: number; minutes: number; friends: string[]; cars: Record<string, number> };
+
+const KEY = 'karon';
+const defaults = { emoji: '', seat: false, joinedAt: Date.now(), stats: { trips: 0, minutes: 0, friends: [], cars: {} } as Stats, load: 0, floor: 0 as Floor, need: '' as Need, cars: DEFAULT_CARS, favorites: [] as Trip[], notify: true, note: '', car: 1 };
+
+export async function loadSaved(): Promise<Saved | null> {
+  try { const v = await AsyncStorage.getItem(KEY); return v ? { ...defaults, ...JSON.parse(v) } : null; } catch { return null; }
+}
+export function persist(s: Saved | null) {
+  (s ? AsyncStorage.setItem(KEY, JSON.stringify(s)) : AsyncStorage.removeItem(KEY)).catch(() => {});
+}
+export const withDefaults = (p: Partial<Saved> & Pick<Saved, 'id' | 'name' | 'color' | 'group' | 'trip'>): Saved => ({ ...defaults, ...p });
+
+const ONB = 'karon-onboarded';
+export const loadOnboarded = () => AsyncStorage.getItem(ONB).then(v => v === '1').catch(() => true);
+export const setOnboarded = () => { AsyncStorage.setItem(ONB, '1').catch(() => {}); };
