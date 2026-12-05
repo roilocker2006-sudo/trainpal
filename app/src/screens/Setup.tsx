@@ -12,7 +12,7 @@ import Legal from './Legal';
 import { VERSION } from '../config';
 import { guessTrip, nearestStation } from '../guess';
 import { Pressable } from 'react-native';
-import { TA, useT } from '../theme';
+import { F, TA, useT } from '../theme';
 import { Btn, DemoBadge, Field, IconName, TripFields, buzz, nowHM } from '../ui';
 
 const newCode = () => Math.random().toString(36).slice(2, 7).toUpperCase();
@@ -54,6 +54,7 @@ export default function SetupScreen({ initial, invite, onDone }: { initial: Save
   const [cars, setCars] = useState(initial?.cars ?? DEFAULT_CARS);
   const [err, setErr] = useState('');
   const [legal, setLegal] = useState(false);
+  const [showCode, setShowCode] = useState(!!initial?.group);
   const [editTrip, setEditTrip] = useState(!invite?.trip);
   // "אני בתחנה": התחנה הקרובה לפי המיקום, והיעד לפי המסלולים הקבועים
   const [finding, setFinding] = useState('');
@@ -86,13 +87,13 @@ export default function SetupScreen({ initial, invite, onDone }: { initial: Save
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 40 }}>
         <LinearGradient colors={['#06363b', '#0a7f86']} style={st.hero}>
           <View style={st.brandRow}>
-            <View style={st.brandMark}><Ionicons name="train" size={18} color="#0a7f86" /></View>
-            <Text style={st.brand}>TrainPal</Text>
+            <View style={st.brandMark}><Ionicons name="location" size={18} color="#ff4d5a" /></View>
+            <Text style={st.brand}>בקרון</Text>
           </View>
-          <Text style={st.heroTitle}>יודעים בדיוק{'\n'}באיזה קרון כולם</Text>
-          <Text style={st.heroSub}>מצטרפים לקבוצה עם החברים ורואים בזמן אמת מי עלה, איפה הוא יושב וכמה עמוס.</Text>
+          <Text style={st.heroTitle}>הרכבת,{'\n'}מבפנים</Text>
+          <Text style={st.heroSub}>לאיזה קרון לעלות, איפה לעמוד על הרציף, איפה יש מקום – ואיפה החברים שלך.</Text>
           <View style={st.pills}>
-            {([['flash-outline', 'בזמן אמת'], ['lock-closed-outline', 'רק מי שיש לו קוד'], ['speedometer-outline', 'עומס בכל קרון'], ['chatbubbles-outline', 'צ׳אט לקבוצה']] as [IconName, string][]).map(([i, t]) => (
+            {([['speedometer-outline', 'עומס בכל קרון'], ['walk-outline', 'איפה לעמוד'], ['time-outline', 'איחורים מנוסעים'], ['people-outline', 'חברים ברכבת']] as [IconName, string][]).map(([i, t]) => (
               <View key={t} style={st.pill}><Ionicons name={i} size={14} color="#9fe3e6" /><Text style={st.pillText}>{t}</Text></View>
             ))}
           </View>
@@ -110,7 +111,12 @@ export default function SetupScreen({ initial, invite, onDone }: { initial: Save
           <Field icon="person-outline" label="השם שלך">
             <TextInput style={st.inputText} value={name} onChangeText={setName} placeholder="למשל: דנה" placeholderTextColor={C.mut} textAlign={TA} maxLength={20} />
           </Field>
-          {!invite && <Field icon="people-outline" label="קוד קבוצה" hint="קיבלתם קוד מחבר? הזינו אותו. אחרת נפתח קבוצה חדשה. רוצים לנסות עם חברים מדומים? כתבו DEMO.">
+          {!invite && !showCode && (
+            <Pressable onPress={() => setShowCode(true)} hitSlop={6} style={{ marginTop: 12 }}>
+              <Text style={[st.hint, { color: C.teal, fontFamily: F.m }]}>קיבלתם קוד מחבר? להזין אותו</Text>
+            </Pressable>
+          )}
+          {!invite && showCode && <Field icon="people-outline" label="קוד קבוצה" hint="הקוד שקיבלתם מחבר. רוצים לראות איך זה נראה עם חברים מדומים? כתבו DEMO.">
             <TextInput style={[st.inputText, { letterSpacing: 2 }]} value={group} onChangeText={setGroup} placeholder="ABC12" placeholderTextColor={C.mut} autoCapitalize="characters" textAlign={TA} maxLength={8} />
           </Field>}
           {editTrip ? (
@@ -135,7 +141,7 @@ export default function SetupScreen({ initial, invite, onDone }: { initial: Save
           )}
           <LocationCard on={gps} onChange={setGps} card={false} />
           {!!err && <Text style={st.err}>{err}</Text>}
-          <Btn label={invite ? 'הצטרפות' : 'עלינו לרכבת'} icon="arrow-back" onPress={go} />
+          <Btn label={invite ? 'הצטרפות' : 'יאללה'} icon="arrow-back" onPress={go} />
           <Text style={[st.hint, { textAlign: 'center', marginTop: 14 }]}>רק חברים עם קוד הקבוצה רואים אותך. דיווחי עומס נשמרים בלי שם.</Text>
           <Pressable onPress={() => setLegal(true)} hitSlop={6}><Text style={[st.hint, { textAlign: 'center', marginTop: 10, fontSize: 12 }]}>בהמשך אתם מסכימים ל<Text style={{ color: C.teal }}>תנאי השימוש ולמדיניות הפרטיות</Text></Text></Pressable>
           <Text style={[st.hint, { textAlign: 'center', marginTop: 6, fontSize: 11 }]}>גרסה {VERSION}</Text>

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "TrainPal",
+    "name": "בקרון",
     "slug": "karon",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -24,7 +24,7 @@
     "plugins": [
       "expo-font",
       "expo-notifications",
-      ["expo-location", { "locationWhenInUsePermission": "TrainPal משתמשת במיקום כדי לזהות שעליתם לרכבת ולהציע באיזה קרון אתם. המיקום לא נשלח לחברים." }]
+      ["expo-location", { "locationWhenInUsePermission": "בקרון משתמשת במיקום כדי לזהות שעליתם לרכבת ולהציע באיזה קרון אתם. המיקום לא נשלח לחברים." }]
     ],
     "backgroundColor": "#06363b"
   }

@@ -1,3 +1,4 @@
+import { TAG_IDS } from './tags';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { createClient, RealtimeChannel } from '@supabase/supabase-js';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config';
@@ -17,6 +18,7 @@ export type Member = Trip & {
   seatId?: string; // המושב המדויק, למשל U-3-A
   meet?: number; meetTs?: number; // קרון מפגש שהציע/ה לקבוצה
   dl?: number; dlTs?: number; // איחור הרכבת בדקות, לפי ה-GPS של מי שעליה, ומתי נמדד
+  tags?: string[]; // תגיות לקרון שלי: שקט, קר, שקע...
 };
 export type Poke = { id: string; from: string; to: string; name: string; color: string; emoji: string; kind: PokeKind; ts: number };
 export type PokeKind = 'wave' | 'come' | 'save' | 'where';
@@ -148,12 +150,13 @@ export function useGroup(groupCode: string | null, me: Member | null) {
     if (mode.current !== 'supabase') return;
     chan.current?.track(me);
     // שמירת דיווח עומס (לא חוסם; אם הטבלה לא קיימת פשוט מתעלמים)
-    const k = `${tripKey(me)}|${me.car}|${me.load}`;
-    if (me.load > 0 && me.car > 0 && k !== lastLoad.current) {
+    const tags = me.tags ?? [];
+    const k = `${tripKey(me)}|${me.car}|${me.load}|${tags.join(',')}`;
+    if ((me.load > 0 || tags.length > 0) && me.car > 0 && k !== lastLoad.current) {
       lastLoad.current = k;
       const row: Record<string, unknown> = { from_station: me.from, to_station: me.to, dep_time: me.time, car: me.car, load: me.load };
       // עם מספר הרכבת (לעומס מכל הנוסעים); אם העמודה עוד לא נוספה בשרת – בלי
-      supabase!.from('load_reports').insert(me.train ? { ...row, train: me.train } : row)
+      supabase!.from('load_reports').insert(me.train ? { ...row, train: me.train, ...(tags.length ? { tags } : {}) } : row)
         .then(({ error }) => { if (error && me.train) supabase!.from('load_reports').insert(row).then(() => {}, () => {}); }, () => {});
     }
   }, [me, apply]);
@@ -191,7 +194,7 @@ function cleanMember(x: any): Member | null {
   return {
     id: str(x.id, 40), name: str(x.name, 20) || 'חבר/ה', color: COLOR.test(x.color) ? x.color : '#2a9d8f',
     car: num(x.car, 0, 16, 0), note: str(x.note, 60), load: num(x.load, 0, 3, 0), floor: num(x.floor, 0, 2, 0) as Floor,
-    need, cars: num(x.cars, 0, 16, 0), last: x.last === true, emoji: str(x.emoji, 8), seat: x.seat === true, approx: x.approx === true, seatId: typeof x.seatId === 'string' && /^[ULS]-\d{1,2}-[A-D]$/.test(x.seatId) ? x.seatId : undefined, meet: x.meet === 99 ? 99 : num(x.meet, 0, 16, 0), meetTs: num(x.meetTs, 0, 9e15, 0), dl: num(x.dl, -10, 180, 0), dlTs: num(x.dlTs, 0, 9e15, 0),
+    need, cars: num(x.cars, 0, 16, 0), last: x.last === true, emoji: str(x.emoji, 8), seat: x.seat === true, approx: x.approx === true, seatId: typeof x.seatId === 'string' && /^[ULS]-\d{1,2}-[A-D]$/.test(x.seatId) ? x.seatId : undefined, meet: x.meet === 99 ? 99 : num(x.meet, 0, 16, 0), meetTs: num(x.meetTs, 0, 9e15, 0), dl: num(x.dl, -10, 180, 0), dlTs: num(x.dlTs, 0, 9e15, 0), tags: Array.isArray(x.tags) ? x.tags.filter((t: unknown) => typeof t === 'string' && TAG_IDS.includes(t)).slice(0, 6) : [],
     from: str(x.from, 40), to: str(x.to, 40), time: str(x.time, 5), train: x.train ? str(x.train, 30) : undefined, arr: x.arr ? str(x.arr, 5) : undefined,
   };
 }

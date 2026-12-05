@@ -7,7 +7,7 @@ import { Member } from '../useGroup';
 import { F, ROW, useT } from '../theme';
 import { Avatar, PopIn, carLoad, loads, short, tap } from '../ui';
 import { SEAT_RE } from './Car';
-import { CarCrowd, Crowd, bestLoad, crowdText } from '../crowd';
+import { CarCrowd, Crowd, bestLoad, carTags, crowdText, tagInfo } from '../crowd';
 
 const DECK_ROWS: Record<string, number> = { U: 12, L: 10, S: 16 };
 const ROWS = 9; // שורות מושבים שמצוירות בכל קרון (מוקטן)
@@ -139,6 +139,15 @@ function CarRow({ n, W, H, people, crowd, mine, meId, focus, pos, onPress }: { n
               </View>
             )}
             {best && best.src !== 'friends' && <Text style={[st.hint, { fontSize: 11 }]}>{crowdText(crowd)}</Text>}
+            {carTags(people, crowd).length > 0 && (
+              <View style={[st.rowC, { gap: 4, flexWrap: 'wrap' }]}>
+                {carTags(people, crowd).slice(0, 3).map(t => (
+                  <View key={t} style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 10, backgroundColor: C.tealSoft }}>
+                    <Text style={{ fontSize: 11, color: C.ink }}>{tagInfo(t)?.e} {tagInfo(t)?.label}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
             {friendNext && <Text style={[st.hint, { color: C.green, fontFamily: F.m }]}>💺 יש מקום ליד חבר</Text>}
             <Text style={[st.hint, { color: C.teal, fontFamily: F.m }]}>לראות מושבים ←</Text>
           </View>

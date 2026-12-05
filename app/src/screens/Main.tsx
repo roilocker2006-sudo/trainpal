@@ -20,7 +20,7 @@ type Tab = 'train' | 'chat' | 'me';
 export default function MainScreen({ s, onChange, onReset }: { s: Saved; onChange: (s: Saved) => void; onReset: () => void }) {
   const { st, C } = useT();
   const me: Member = useMemo(() => ({
-    id: s.id, name: s.name, color: s.color, car: s.car, note: s.note, load: s.load, floor: s.floor, need: s.need, cars: s.cars, emoji: s.emoji, seat: s.seat, approx: s.approx, meet: s.meet, meetTs: s.meetTs, seatId: s.seatId, last: s.last, dl: s.dl, dlTs: s.dlTs, ...s.trip,
+    id: s.id, name: s.name, color: s.color, car: s.car, note: s.note, load: s.load, floor: s.floor, need: s.need, cars: s.cars, emoji: s.emoji, seat: s.seat, approx: s.approx, meet: s.meet, meetTs: s.meetTs, seatId: s.seatId, last: s.last, dl: s.dl, dlTs: s.dlTs, tags: s.tags, ...s.trip,
   }), [s]);
   const { members, feed, messages, connected, send, poke, sendPoke, clearPoke } = useGroup(s.group, me);
   const [focus, setFocus] = useState<number | null>(null);

@@ -8,9 +8,9 @@ import CarView, { floorOfSeat, seatName } from './Car';
 import CountCars from './Count';
 import TrainMap from './TrainMap';
 import LiveMap from './LiveMap';
-import PlatformGuide from './Platform';
+import Journey, { Pick } from './Journey';
 import { trainStops } from '../timetable';
-import { bestLoad, useCrowd } from '../crowd';
+import { TAGS, bestLoad, carTags, tagInfo, useCrowd } from '../crowd';
 import { askLocation } from '../gps';
 import { framed } from '../live';
 import { F, TA, useT } from '../theme';
@@ -53,8 +53,8 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
   const guard = (n: number, last: boolean, go: () => void) => (inCar ? go() : setConfirm({ n, last, go }));
   const pickCar = (n: number, approx = false) => guard(n, false, () => pickCar0(n, approx));
   const pickLast = () => guard(cars, true, pickLast0);
-  const pickCar0 = (n: number, approx = false) => { tap(); onChange({ ...s, car: n, last: false, approx, load: myCar === n ? s.load : 0, seatId: myCar === n ? s.seatId : '' }); };
-  const pickLast0 = () => { tap(); onChange({ ...s, last: true, car: cars, approx: false, load: myCar === cars ? s.load : 0, seatId: myCar === cars ? s.seatId : '' }); };
+  const pickCar0 = (n: number, approx = false) => { tap(); onChange({ ...s, car: n, last: false, approx, load: myCar === n ? s.load : 0, seatId: myCar === n ? s.seatId : '', tags: myCar === n ? s.tags : [] }); };
+  const pickLast0 = () => { tap(); onChange({ ...s, last: true, car: cars, approx: false, load: myCar === cars ? s.load : 0, seatId: myCar === cars ? s.seatId : '', tags: myCar === cars ? s.tags : [] }); };
   const double = s.double !== false;
   const tk = tripKey(s.trip);
   const board = (car: number | null, last = false) => onChange({ ...s, boarded: tk, ...(car ? { car, last, cars: last ? car : s.cars, approx: false, seatId: '' } : {}) });
@@ -66,21 +66,39 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
   const meetLast = meetBy?.meet === 99;
   // מישהו כבר ברכבת: עלינו (או שהרכבת כבר יצאה), או שחבר כבר הזמין לקרון שלו
   const onBoard = inCar;
-  const showMeet = !!meet || onBoard;
+  const showMeet = !!meet || (onBoard && onMyTrain.some(m => m.id !== s.id));
   const walk = (n: number) => { if (!inCar) return `${where(n, cars)} של הרכבת`; const d = n - myCar; return d === 0 ? 'אתם כבר שם 🎉' : `${d > 0 ? 'לכו אחורה' : 'לכו קדימה'} ${Math.abs(d) === 1 ? 'קרון אחד' : `${Math.abs(d)} קרונות`}`; };
 
   // לפני העלייה: לאיזה קרון לכוון – קרון המפגש, אחרת הקרון שבו הכי הרבה חברים
   const nextSt = (s.trip.train ? trainStops(s.trip.train, s.trip.from, s.trip.to)[1]?.name : undefined) ?? s.trip.to;
   const friendCars = Array.from({ length: cars }, (_, i) => i + 1).map(n => ({ n, k: byCar(n).filter(m => m.id !== s.id).length })).filter(x => x.k > 0).sort((a, b) => b.k - a.k);
-  const guideCar = inCar || untilDep === null || untilDep > 90 || untilDep < -10 ? 0 : meet || friendCars[0]?.n || 0;
-  const guideWho = byCar(guideCar).filter(m => m.id !== s.id).map(m => m.name).slice(0, 3);
 
   // המלצה: הקרון הכי פנוי לפי דיווחים
   // (חברים, ואם אין – דיווחים מכל הנוסעים, ואם אין – מה שקורה בדרך כלל ברכבת הזו)
   const crowd = useCrowd(s.trip.train, isDemo);
   const reported = Array.from({ length: cars }, (_, i) => i + 1).map(n => ({ n, b: bestLoad(carLoad(byCar(n)), crowd[n]) })).filter(x => x.b).map(x => ({ n: x.n, l: x.b!.v, src: x.b!.src }));
   const calm = reported.length >= 2 && reported.some(x => x.l >= 2) ? reported.reduce((a, b) => (b.l < a.l ? b : a)) : null;
-  const crowdN = Object.values(crowd).reduce((a, c) => a + (c.now?.n ?? 0), 0);
+  // הבחירה לקרון לפני העלייה: חבר מזמין > איפה החברים > הכי פנוי לפי נוסעים > בדרך כלל פנוי
+  const pick: Pick = (() => {
+    if (meet && meetBy && meetBy.id !== s.id) return { car: meet, why: `${meetBy.name} מזמין/ה אתכם לשם`, sure: true };
+    if (friendCars[0]) { const who = byCar(friendCars[0].n).filter(m => m.id !== s.id).map(m => m.name).slice(0, 3); return { car: friendCars[0].n, why: `${who.join(', ')} ${who.length > 1 ? 'כבר שם' : 'כבר שם'}`, sure: true }; }
+    const opts = Object.entries(crowd).map(([k, c]) => ({ n: +k, c, score: c.now ? c.now.load : c.usual ? c.usual.load + 0.3 : 9 })).filter(x => x.score < 9).sort((a, b) => a.score - b.score);
+    const b = opts[0];
+    if (!b) return null;
+    if (b.c.now) return { car: b.n, why: `הכי פנוי עכשיו · ${b.c.now.n} ${b.c.now.n === 1 ? 'נוסע דיווח' : 'נוסעים דיווחו'}`, sure: b.c.now.n >= 2 };
+    return { car: b.n, why: 'בדרך כלל הכי פנוי ברכבת הזו', sure: false };
+  })();
+  const pickBest = pick ? bestLoad(carLoad(byCar(pick.car)), crowd[pick.car]) : null;
+  const pickLoad = pickBest ? `${pickBest.src === 'usual' ? 'בד"כ ' : ''}${L.find(l => l.v === pickBest.v)?.label}` : undefined;
+  const delay = (() => { const d = onMyTrain.filter(m => (m.car > 0 || m.last) && m.dlTs && Date.now() - m.dlTs < 600000).map(m => m.dl ?? 0).sort((a, b) => a - b); return d.length ? d[d.length >> 1] : 0; })();
+  const leftMin = untilDep === null ? null : untilDep + delay;
+  const whenText = `${s.trip.time} מ${short(s.trip.from)}` + (leftMin === null ? '' : leftMin > 60 ? ` · בעוד ${Math.floor(leftMin / 60)} ש׳ ${leftMin % 60} דק׳` : leftMin > 0 ? ` · בעוד ${leftMin} דק׳` : leftMin > -3 ? ' · יוצאת עכשיו!' : '');
+  const saver = pick ? byCar(pick.car).find(m => m.id !== s.id && m.seat) : undefined;
+  const seatText = saver ? `${saver.name} שומר/ת לך מקום${saver.seatId ? ` · ${seatName(saver.seatId)}` : ''} 💺`
+    : pickBest?.v === 1 ? 'יש הרבה מקומות פנויים – בחרו ותסמנו אותו'
+    : pickBest?.v === 2 ? 'יש מקומות, אבל אולי לא צמודים'
+    : pickBest?.v === 3 ? 'צפוי עומס – אולי תעמדו קצת'
+    : 'תסמנו את המושב שלכם – החברים יראו בדיוק איפה אתם';
 
   return (
     <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}>
@@ -92,10 +110,11 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
         onDelay={d => { if (d !== s.dl || Date.now() - (s.dlTs ?? 0) > 120000) onChange({ ...s, dl: d, dlTs: Date.now() }); }}
         onGps={framed ? undefined : async () => { tap(); if (await askLocation()) onChange({ ...s, gps: true }); }} />
 
-      {/* איפה לעמוד על הרציף – לפני שעולים */}
-      {guideCar > 0 && (
-        <PlatformGuide from={s.trip.from} next={nextSt} cars={cars} target={guideCar} where={where(guideCar, cars)} gps={!!s.gps}
-          why={meet && meetBy?.id !== s.id ? `${meetBy!.name} מזמין/ה לשם` : `${guideWho.join(', ')} שם`} />
+      {/* מהדלת עד הכיסא – לפני שעולים */}
+      {!inCar && (
+        <Journey from={s.trip.from} next={nextSt} cars={cars} pick={pick} where={n => where(n, cars)} gps={!!s.gps}
+          when={whenText} delay={delay} tags={pick ? carTags(byCar(pick.car), crowd[pick.car]) : []} seat={seatText} loadLabel={pickLoad}
+          onBoard={n => pickCar0(n)} onGps={framed ? undefined : async () => { if (await askLocation()) onChange({ ...s, gps: true }); }} />
       )}
 
       {/* קרון מפגש – נפתח רק כשמישהו כבר ברכבת */}
@@ -134,7 +153,17 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
         </View>
       )}
 
-      {/* מחוברים עכשיו */}
+      {/* מחוברים עכשיו – לבד? שורה קטנה להזמנת חברים */}
+      {friends.length === 0 ? (
+        <Pressable onPress={share} style={[st.card, st.rowC, { gap: 12, paddingVertical: 14 }]}>
+          <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: C.tealSoft, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="people" size={20} color={C.teal} /></View>
+          <View style={{ flex: 1 }}>
+            <Text style={[st.body, st.bold]}>נוסעים עם חברים?</Text>
+            <Text style={st.hint}>שלחו קישור בוואטסאפ ותראו אחד את השני ברכבת</Text>
+          </View>
+          <Ionicons name="paper-plane-outline" size={20} color={C.teal} />
+        </Pressable>
+      ) : (
       <View style={st.card}>
         <View style={st.between}>
           <Text style={st.h3}>מחוברים עכשיו</Text>
@@ -166,6 +195,7 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
           </ScrollView>
         )}
       </View>
+      )}
 
       {/* הקרונות */}
       <View style={st.card}>
@@ -259,7 +289,7 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
           )}
         </View>
 
-        {calm && calm.n !== myCar && (
+        {inCar && calm && calm.n !== myCar && (
           <Pressable onPress={() => (inCar ? pickCar(calm.n) : (tap(), setOpenCar(calm.n)))} style={[st.empty, { marginTop: 0, marginBottom: 14, borderStyle: 'solid', borderColor: C.green }]}>
             <Ionicons name="sparkles" size={18} color={C.green} />
             <Text style={[st.body, { flex: 1 }]}>{calm.src === 'usual' ? 'בדרך כלל ברכבת הזו' : 'לפי הדיווחים'}, <Text style={st.bold}>קרון {calm.n}</Text> הכי פנוי{calm.src === 'usual' ? '' : ' עכשיו'}</Text>
@@ -281,8 +311,8 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
       ) : (
       <View style={st.card}>
         <View style={st.between}>
-          <Text style={[st.h3, { flex: 1 }]}>כמה עמוס {s.last ? 'בקרון האחרון' : `בקרון ${s.car}`}?</Text>
-          <Pressable hitSlop={8} onPress={() => { tap(); onChange({ ...s, car: 0, last: false, seatId: '', load: 0, approx: false, boarded: '' }); }}><Text style={[st.hint, { color: C.coral, fontFamily: F.m }]}>אני לא ברכבת</Text></Pressable>
+          <Text style={[st.h3, { flex: 1 }]}>מה קורה {s.last ? 'בקרון האחרון' : `בקרון ${s.car}`}?</Text>
+          <Pressable hitSlop={8} onPress={() => { tap(); onChange({ ...s, car: 0, last: false, seatId: '', load: 0, approx: false, boarded: '', tags: [] }); }}><Text style={[st.hint, { color: C.coral, fontFamily: F.m }]}>אני לא ברכבת</Text></Pressable>
         </View>
         <Pressable onPress={() => { tap(); setOpenCar(myCar); }} style={[st.empty, { borderStyle: 'solid', borderColor: s.seatId ? C.coral : C.line }]}>
           <Ionicons name="grid-outline" size={20} color={s.seatId ? C.coral : C.teal} />
@@ -305,6 +335,21 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
           })}
         </View>
 
+        <View style={[st.row, { gap: 6, marginTop: 10, flexWrap: 'wrap' }]}>
+          {TAGS.map(tg => {
+            const mine = s.tags ?? [];
+            const on = mine.includes(tg.v);
+            const opp: Record<string, string> = { quiet: 'loud', loud: 'quiet', cold: 'hot', hot: 'cold' };
+            return (
+              <Pressable key={tg.v} onPress={() => { tap(); onChange({ ...s, tags: on ? mine.filter(x => x !== tg.v) : [...mine.filter(x => x !== opp[tg.v]), tg.v] }); }}
+                style={[st.rowC, { gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 16, borderWidth: 1.5, borderColor: on ? C.teal : C.line, backgroundColor: on ? C.tealSoft : 'transparent' }]}
+                accessibilityRole="checkbox" accessibilityState={{ checked: on }}>
+                <Text style={{ fontSize: 14 }}>{tg.e}</Text>
+                <Text style={[st.hint, { color: on ? C.ink : C.mut, fontFamily: on ? F.m : undefined }]}>{tg.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
         <Pressable onPress={() => { tap(); setMore(!more); }} style={[st.rowC, { gap: 6, marginTop: 14, alignSelf: 'flex-start' }]} hitSlop={8}>
           <Ionicons name={more ? 'chevron-up' : 'chevron-down'} size={16} color={C.teal} />
           <Text style={[st.hint, { color: C.teal, fontFamily: F.m }]}>{more ? 'פחות' : 'עוד: קומה, מקום פנוי, הערה'}{!more && (s.seat || s.note) ? ' •' : ''}</Text>

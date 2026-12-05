@@ -181,7 +181,7 @@ export default function ProfileTab({ s, onChange, share, leave, reset }: { s: Sa
         {!!fbDone && <Text style={[st.hint, { marginTop: 8, color: C.green }]}>{fbDone}</Text>}
       </View>
       <Legal open={legal} onClose={() => setLegal(false)} />
-      <Text style={[st.hint, { textAlign: 'center', marginTop: 16 }]}>TrainPal · גרסה {VERSION}</Text>
+      <Text style={[st.hint, { textAlign: 'center', marginTop: 16 }]}>בקרון · גרסה {VERSION}</Text>
     </ScrollView>
   );
 }
