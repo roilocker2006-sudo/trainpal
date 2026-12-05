@@ -3,7 +3,7 @@
 // בלי ספריות: אריחי מפה של OpenStreetMap וסימונים מעליהם. הקו עובר דרך כל התחנות שבדרך, צמוד למסילה.
 // לפני הפצה רחבה: לעבור לספק אריחים עם מפתח (למשל MapTiler) – השרת של OSM מיועד לשימוש קל בלבד.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { I18nManager, Image, PanResponder, Platform, Pressable, Text, View } from 'react-native';
+import { I18nManager, Image, Modal, PanResponder, Platform, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Member, Trip } from '../useGroup';
 import { railSegments, stationCoord, trainStops, ymd } from '../timetable';
@@ -54,6 +54,8 @@ export default function LiveMap({ trip, gps, onGps, people, meId }: Props) {
   const { st, C } = useT();
   const [W, setW] = useState(0);
   const H = 300;
+  const win = useWindowDimensions();
+  const [full, setFull] = useState(false);
   const [, setTick] = useState(0);
   useEffect(() => { const i = setInterval(() => setTick(x => x + 1), 10000); return () => clearInterval(i); }, []);
   const me = useMyPos(gps);
@@ -76,13 +78,16 @@ export default function LiveMap({ trip, gps, onGps, people, meId }: Props) {
   // מצב המפה: זום ומרכז (בפיקסלים של העולם בזום הנוכחי)
   const [z, setZ] = useState(10);
   const [c, setC] = useState<[number, number] | null>(null);
+  const dims = useRef({ w: 0, h: H }); // גודל המפה שמוצגת עכשיו (רגילה או מסך מלא)
+  dims.current = full ? { w: win.width, h: win.height } : { w: W, h: H };
   const fit = (pts: Pt[]) => {
-    if (!W || !pts.length) return;
+    const { w, h } = dims.current;
+    if (!w || !pts.length) return;
     let zz = 16;
     for (; zz > 6; zz--) {
       const p = pts.map(q => project(q.lat, q.lon, zz));
       const xs = p.map(q => q[0]), ys = p.map(q => q[1]);
-      if (Math.max(...xs) - Math.min(...xs) < W - 70 && Math.max(...ys) - Math.min(...ys) < H - 90) break;
+      if (Math.max(...xs) - Math.min(...xs) < w - 70 && Math.max(...ys) - Math.min(...ys) < h - 90) break;
     }
     const p = pts.map(q => project(q.lat, q.lon, zz));
     const xs = p.map(q => q[0]), ys = p.map(q => q[1]);
@@ -108,29 +113,68 @@ export default function LiveMap({ trip, gps, onGps, people, meId }: Props) {
   // כמו במוביט: ברגע שיש מיקום – המפה נפתחת סביבך (פעם אחת, אם עוד לא הזזת אותה)
   const touched = useRef(false), auto = useRef(false);
   useEffect(() => { if (me && !auto.current && !touched.current && W) { auto.current = true; setZ(14); setFollow('me'); } }, [!!me, W]);
+
   const cRef = useRef(c); cRef.current = c;
-  const start = useRef<[number, number]>([0, 0]);
+  const zRef = useRef(z); zRef.current = z;
+  /** זום סביב נקודה במסך (mx,my) – הנקודה שמתחת לאצבע נשארת במקום */
+  const zoomAt = (dz: number, mx: number, my: number, from = cRef.current) => {
+    const nz = Math.max(6, Math.min(18, zRef.current + dz)); if (!from) return;
+    const k = 2 ** (nz - zRef.current), { w, h } = dims.current;
+    const wx = from[0] + mx - w / 2, wy = from[1] + my - h / 2;
+    setZ(nz); setC([wx * k - (mx - w / 2), wy * k - (my - h / 2)]);
+  };
+  // גרירה באצבע אחת, צביטה בשתי אצבעות, הקשה כפולה = התקרבות
+  const [pinch, setPinch] = useState<{ s: number; mx: number; my: number } | null>(null);
+  const g = useRef({ c0: [0, 0] as [number, number], off: [0, 0], d0: 0, mx: 0, my: 0, s: 1, pinching: false, moved: false, lastTap: 0 });
+  const pts = (e: any) => { const T = (e.nativeEvent.touches?.length ? e.nativeEvent.touches : [e.nativeEvent]) as { pageX: number; pageY: number }[]; return T.map(q => [q.pageX - g.current.off[0], q.pageY - g.current.off[1]]); };
   const pan = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: () => true,
     onPanResponderTerminationRequest: () => false,
-    onPanResponderGrant: () => { start.current = cRef.current ?? [0, 0]; },
-    onPanResponderStart: () => { touched.current = true; setFollow(null); },
-    onPanResponderMove: (_, g) => setC([start.current[0] - g.dx, start.current[1] - g.dy]),
+    onPanResponderGrant: e => {
+      const n = e.nativeEvent;
+      Object.assign(g.current, { c0: cRef.current ?? [0, 0], off: [n.pageX - n.locationX, n.pageY - n.locationY], pinching: false, moved: false, s: 1 });
+      touched.current = true; setFollow(null);
+    },
+    onPanResponderMove: (e, gs) => {
+      const P = pts(e), G = g.current;
+      if (P.length >= 2) {
+        const d = Math.hypot(P[0][0] - P[1][0], P[0][1] - P[1][1]);
+        if (!G.pinching) Object.assign(G, { pinching: true, d0: d || 1, mx: (P[0][0] + P[1][0]) / 2, my: (P[0][1] + P[1][1]) / 2, c0: cRef.current ?? [0, 0] });
+        G.s = Math.max(0.25, Math.min(8, d / G.d0));
+        setPinch({ s: G.s, mx: G.mx, my: G.my });
+      } else if (!G.pinching) {
+        if (Math.abs(gs.dx) + Math.abs(gs.dy) > 6) G.moved = true;
+        setC([G.c0[0] - gs.dx, G.c0[1] - gs.dy]);
+      }
+    },
+    onPanResponderRelease: e => {
+      const G = g.current;
+      if (G.pinching) { setPinch(null); const dz = Math.round(Math.log2(G.s)); if (dz) zoomAt(dz, G.mx, G.my, G.c0); return; }
+      if (G.moved) return;
+      const now = Date.now();
+      if (now - G.lastTap < 320) { const [p] = pts(e); zoomAt(1, p[0], p[1]); G.lastTap = 0; } else G.lastTap = now;
+    },
   }), []);
-  const zoom = (d: number) => { tap(); const nz = Math.max(6, Math.min(17, z + d)); if (nz === z || !c) return; const k = 2 ** (nz - z); setZ(nz); setC([c[0] * k, c[1] * k]); };
+  // במחשב: גלגלת העכבר
+  const boxRef = useRef<any>(null), fullRef = useRef<any>(null);
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const el = (full ? fullRef.current : boxRef.current) as HTMLElement | null;
+    if (!el?.addEventListener) return;
+    let acc = 0;
+    const onWheel = (ev: WheelEvent) => {
+      ev.preventDefault(); acc += ev.deltaY;
+      if (Math.abs(acc) < 60) return;
+      const r = el.getBoundingClientRect(); zoomAt(acc < 0 ? 1 : -1, ev.clientX - r.left, ev.clientY - r.top); acc = 0;
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [full, W]);
+
+  const zoom = (d: number) => { tap(); const { w, h } = dims.current; zoomAt(d, w / 2, h / 2); };
   const centerOn = (p: Pt, zz = Math.max(z, 14)) => { tap(); const q = project(p.lat, p.lon, zz); setZ(zz); setC([q[0], q[1] + 10]); };
 
-  const scr = (p: Pt) => { const q = project(p.lat, p.lon, z); return [q[0] - (c?.[0] ?? 0) + W / 2, q[1] - (c?.[1] ?? 0) + H / 2]; };
-
-  // אריחים שנראים עכשיו
-  const tiles: { x: number; y: number; l: number; t: number }[] = [];
-  if (c && W) {
-    const n = 2 ** z, x0 = Math.floor((c[0] - W / 2) / TILE), x1 = Math.floor((c[0] + W / 2) / TILE), y0 = Math.floor((c[1] - H / 2) / TILE), y1 = Math.floor((c[1] + H / 2) / TILE);
-    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) if (y >= 0 && y < n) tiles.push({ x: ((x % n) + n) % n, y, l: x * TILE - c[0] + W / 2, t: y * TILE - c[1] + H / 2 });
-  }
-
-  const line = stops.map(scr);
   const meR = me ? Math.min(140, Math.max(10, me.acc / ((156543.03 * Math.cos((me.lat * Math.PI) / 180)) / 2 ** z))) : 0;
   const status = !trip.train ? `${short(trip.from)} ← ${short(trip.to)}`
     : !tr ? 'אין מידע על הרכבת היום'
@@ -138,69 +182,81 @@ export default function LiveMap({ trip, gps, onGps, people, meId }: Props) {
     : tr.state === 'arrived' ? `הרכבת הגיעה ל${short(trip.to)}`
     : `הרכבת בדרך ל${short(tr.next.name)} · עוד ${dur(tr.mins)}`;
 
-  return (
-    <View style={[st.card, { padding: 0, overflow: 'hidden' }]}>
-      <View onLayout={e => setW(e.nativeEvent.layout.width)} {...pan.panHandlers}
-        style={[{ height: H, backgroundColor: '#e8eef0', overflow: 'hidden' }, Platform.OS === 'web' && ({ touchAction: 'none', cursor: 'grab' } as object)]}>
-        {tiles.map(t => <Image key={`${z}/${t.x}/${t.y}/${t.l}`} source={{ uri: tileUrl(z, t.x, t.y) }} style={{ position: 'absolute', [L]: t.l, top: t.t, width: TILE, height: TILE }} />)}
+  const map = (w: number, h: number, isFull: boolean) => {
+    const scr = (p: Pt) => { const q = project(p.lat, p.lon, z); return [q[0] - (c?.[0] ?? 0) + w / 2, q[1] - (c?.[1] ?? 0) + h / 2]; };
+    const tiles: { x: number; y: number; l: number; t: number }[] = [];
+    if (c && w) {
+      const n = 2 ** z, m = pinch && pinch.s < 1 ? (1 / pinch.s - 1) / 2 : 0; // בזמן הקטנה – לטעון גם מסביב
+      const x0 = Math.floor((c[0] - w / 2 - w * m) / TILE), x1 = Math.floor((c[0] + w / 2 + w * m) / TILE), y0 = Math.floor((c[1] - h / 2 - h * m) / TILE), y1 = Math.floor((c[1] + h / 2 + h * m) / TILE);
+      for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) if (y >= 0 && y < n) tiles.push({ x: ((x % n) + n) % n, y, l: x * TILE - c[0] + w / 2, t: y * TILE - c[1] + h / 2 });
+    }
+    const line = stops.map(scr);
+    const ps = pinch ?? { s: 1, mx: w / 2, my: h / 2 };
+    return (
+      <View ref={isFull ? fullRef : boxRef} onLayout={isFull ? undefined : e => setW(e.nativeEvent.layout.width)} {...pan.panHandlers}
+        style={[{ height: h, backgroundColor: '#e8eef0', overflow: 'hidden' }, Platform.OS === 'web' && ({ touchAction: 'none', cursor: 'grab', userSelect: 'none' } as object)]}>
+        <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, transform: [{ translateX: (ps.mx - w / 2) * (1 - ps.s) }, { translateY: (ps.my - h / 2) * (1 - ps.s) }, { scale: ps.s }] }}>
+          {tiles.map(t => <Image key={`${z}/${t.x}/${t.y}/${t.l}`} source={{ uri: tileUrl(z, t.x, t.y) }} style={{ position: 'absolute', [L]: t.l, top: t.t, width: TILE, height: TILE }} />)}
 
-        {/* המסלול – כמו במוביט: קו עבה עם שוליים לבנים, מה שהרכבת כבר עברה באפור */}
-        {[0, 1].map(layer => segs.map((seg, si) => {
-          const passed = tr ? si < tr.seg : false;
-          const P = seg.map(scr);
-          return P.slice(1).map((b, i) => {
-            const a = P[i], len = Math.hypot(b[0] - a[0], b[1] - a[1]), ang = Math.atan2(b[1] - a[1], b[0] - a[0]), w = layer ? 6 : 11;
-            return <View key={`${layer}-${si}-${i}`} pointerEvents="none" style={{ position: 'absolute', [L]: (a[0] + b[0]) / 2 - (len + w) / 2, top: (a[1] + b[1]) / 2 - w / 2, width: len + w, height: w, borderRadius: w / 2, backgroundColor: layer ? (passed ? '#9aa5a8' : C.teal) : '#fff', transform: [{ rotate: `${ang}rad` }] }} />;
-          });
-        }))}
-        {/* תחנות */}
-        {stops.map((s, i) => {
-          const [x, y] = line[i], end = i === 0 || i === stops.length - 1;
-          return (
-            <View key={s.name} pointerEvents="none" style={{ position: 'absolute', [L]: x - 60, top: y - (end ? 8 : 5), width: 120, alignItems: 'center' }}>
-              <View style={{ width: end ? 16 : 10, height: end ? 16 : 10, borderRadius: 8, backgroundColor: '#fff', borderWidth: end ? 4 : 2.5, borderColor: end ? C.deep : C.teal }} />
-              {(end || z >= 12) && <Text numberOfLines={1} style={{ marginTop: 2, fontFamily: end ? F.b : F.m, fontSize: end ? 12 : 10, color: C.deep, backgroundColor: 'rgba(255,255,255,.85)', paddingHorizontal: 4, borderRadius: 4, overflow: 'hidden' }}>{short(s.name)}</Text>}
-            </View>
-          );
-        })}
-
-        {/* אני – נקודה כחולה */}
-        {me && (() => {
-          const [x, y] = scr(me);
-          return (
-            <View pointerEvents="none" style={{ position: 'absolute', [L]: x - meR, top: y - meR, width: meR * 2, height: meR * 2, borderRadius: meR, backgroundColor: 'rgba(26,115,232,.15)', borderWidth: 1, borderColor: 'rgba(26,115,232,.35)', alignItems: 'center', justifyContent: 'center' }}>
-              <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: '#1a73e8', borderWidth: 3, borderColor: '#fff', shadowColor: '#000', shadowOpacity: .3, shadowRadius: 3 }} />
-            </View>
-          );
-        })()}
-
-        {/* הרכבת והחברים שעליה */}
-        {tr && (() => {
-          const [x, y] = scr(tr.at);
-          return (
-            <View pointerEvents="none" style={{ position: 'absolute', [L]: x - 60, top: y - 18, width: 120, alignItems: 'center' }}>
-              <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: C.deep, borderWidth: 3, borderColor: '#fff', alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: .3, shadowRadius: 4 }}>
-                <Ionicons name="train" size={18} color="#fff" />
+          {/* המסלול – כמו במוביט: קו עבה עם שוליים לבנים, מה שהרכבת כבר עברה באפור */}
+          {[0, 1].map(layer => segs.map((seg, si) => {
+            const passed = tr ? si < tr.seg : false;
+            const P = seg.map(scr);
+            return P.slice(1).map((b, i) => {
+              const a = P[i], len = Math.hypot(b[0] - a[0], b[1] - a[1]), ang = Math.atan2(b[1] - a[1], b[0] - a[0]), lw = layer ? 6 : 11;
+              return <View key={`${layer}-${si}-${i}`} style={{ position: 'absolute', [L]: (a[0] + b[0]) / 2 - (len + lw) / 2, top: (a[1] + b[1]) / 2 - lw / 2, width: len + lw, height: lw, borderRadius: lw / 2, backgroundColor: layer ? (passed ? '#9aa5a8' : C.teal) : '#fff', transform: [{ rotate: `${ang}rad` }] }} />;
+            });
+          }))}
+          {/* תחנות */}
+          {stops.map((s, i) => {
+            const [x, y] = line[i], end = i === 0 || i === stops.length - 1;
+            return (
+              <View key={s.name} style={{ position: 'absolute', [L]: x - 60, top: y - (end ? 8 : 5), width: 120, alignItems: 'center' }}>
+                <View style={{ width: end ? 16 : 10, height: end ? 16 : 10, borderRadius: 8, backgroundColor: '#fff', borderWidth: end ? 4 : 2.5, borderColor: end ? C.deep : C.teal }} />
+                {(end || z >= 12) && <Text numberOfLines={1} style={{ marginTop: 2, fontFamily: end ? F.b : F.m, fontSize: end ? 12 : 10, color: C.deep, backgroundColor: 'rgba(255,255,255,.85)', paddingHorizontal: 4, borderRadius: 4, overflow: 'hidden' }}>{short(s.name)}</Text>}
               </View>
-              {riders.length > 0 && (
-                <View style={[st.rowC, { marginTop: 3, backgroundColor: '#fff', borderRadius: 14, padding: 2, paddingHorizontal: 4 }]}>
-                  {riders.slice(0, 4).map((m, i) => <View key={m.id} style={{ marginStart: i ? -6 : 0 }}><Avatar m={m} size={20} me={m.id === meId} /></View>)}
-                  {riders.length > 4 && <Text style={{ fontSize: 10, marginHorizontal: 3, fontFamily: F.b, color: C.deep }}>+{riders.length - 4}</Text>}
+            );
+          })}
+
+          {/* אני – נקודה כחולה */}
+          {me && (() => {
+            const [x, y] = scr(me);
+            return (
+              <View style={{ position: 'absolute', [L]: x - meR, top: y - meR, width: meR * 2, height: meR * 2, borderRadius: meR, backgroundColor: 'rgba(26,115,232,.15)', borderWidth: 1, borderColor: 'rgba(26,115,232,.35)', alignItems: 'center', justifyContent: 'center' }}>
+                <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: '#1a73e8', borderWidth: 3, borderColor: '#fff', shadowColor: '#000', shadowOpacity: .3, shadowRadius: 3 }} />
+              </View>
+            );
+          })()}
+
+          {/* הרכבת והחברים שעליה */}
+          {tr && (() => {
+            const [x, y] = scr(tr.at);
+            return (
+              <View style={{ position: 'absolute', [L]: x - 60, top: y - 18, width: 120, alignItems: 'center' }}>
+                <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: C.deep, borderWidth: 3, borderColor: '#fff', alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: .3, shadowRadius: 4 }}>
+                  <Ionicons name="train" size={18} color="#fff" />
                 </View>
-              )}
-            </View>
-          );
-        })()}
+                {riders.length > 0 && (
+                  <View style={[st.rowC, { marginTop: 3, backgroundColor: '#fff', borderRadius: 14, padding: 2, paddingHorizontal: 4 }]}>
+                    {riders.slice(0, 4).map((m, i) => <View key={m.id} style={{ marginStart: i ? -6 : 0 }}><Avatar m={m} size={20} me={m.id === meId} /></View>)}
+                    {riders.length > 4 && <Text style={{ fontSize: 10, marginHorizontal: 3, fontFamily: F.b, color: C.deep }}>+{riders.length - 4}</Text>}
+                  </View>
+                )}
+              </View>
+            );
+          })()}
+        </View>
 
         {/* מצב הרכבת */}
-        <View pointerEvents="none" style={[st.rowC, { position: 'absolute', top: 10, start: 10, end: 60, gap: 6, backgroundColor: 'rgba(255,255,255,.95)', paddingVertical: 7, paddingHorizontal: 10, borderRadius: 12 }]}>
+        <View pointerEvents="none" style={[st.rowC, { position: 'absolute', top: isFull ? 54 : 10, start: 10, end: 60, gap: 6, backgroundColor: 'rgba(255,255,255,.95)', paddingVertical: 7, paddingHorizontal: 10, borderRadius: 12 }]}>
           <Ionicons name="train" size={14} color={C.teal} />
           <Text numberOfLines={1} style={{ flex: 1, fontFamily: F.m, fontSize: 13, color: C.deep }}>{status}</Text>
         </View>
 
         {/* כפתורים */}
-        <View style={{ position: 'absolute', top: 10, end: 10, gap: 8 }}>
+        <View style={{ position: 'absolute', top: isFull ? 54 : 10, end: 10, gap: 8 }}>
           {([
+            [isFull ? 'close' : 'expand', () => { tap(); setFull(!isFull); }, isFull ? 'סגירת מסך מלא' : 'מסך מלא'],
             ['add', () => zoom(1), 'הגדלה'],
             ['remove', () => zoom(-1), 'הקטנה'],
             ...(tr ? [['train', () => { centerOn(tr.at); setFollow('train'); }, 'הרכבת'] as const] : []),
@@ -213,9 +269,15 @@ export default function LiveMap({ trip, gps, onGps, people, meId }: Props) {
           ))}
         </View>
 
-        <Text pointerEvents="none" style={{ position: 'absolute', bottom: 3, [L]: 6, fontSize: 9, color: '#555', backgroundColor: 'rgba(255,255,255,.7)', paddingHorizontal: 3 }}>© OpenStreetMap</Text>
+        <Text pointerEvents="none" style={{ position: 'absolute', bottom: isFull ? 24 : 3, [L]: 6, fontSize: 9, color: '#555', backgroundColor: 'rgba(255,255,255,.7)', paddingHorizontal: 3 }}>© OpenStreetMap</Text>
       </View>
+    );
+  };
 
+  return (
+    <View style={[st.card, { padding: 0, overflow: 'hidden' }]}>
+      {map(W, H, false)}
+      <Text style={[st.hint, { textAlign: 'center', paddingTop: 8, fontSize: 12 }]}>גוררים כדי לזוז · שתי אצבעות או הקשה כפולה לזום</Text>
       {!gps && onGps && (
         <Pressable onPress={onGps} style={[st.rowC, { gap: 10, padding: 14 }]}>
           <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: '#1a73e8', borderWidth: 2, borderColor: '#fff' }} />
@@ -223,6 +285,10 @@ export default function LiveMap({ trip, gps, onGps, people, meId }: Props) {
           <Text style={[st.hint, { color: C.teal, fontFamily: F.m }]}>הפעלת מיקום</Text>
         </Pressable>
       )}
+      {(!gps && onGps) ? null : <View style={{ height: 8 }} />}
+      <Modal visible={full} animationType="fade" onRequestClose={() => setFull(false)}>
+        {full && map(win.width, win.height, true)}
+      </Modal>
     </View>
   );
 }
