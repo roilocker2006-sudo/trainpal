@@ -1,5 +1,6 @@
 // בקרון – עבודה בלי אינטרנט (במנהרה, ברכבת בלי קליטה).
 // האפליקציה: קודם מהרשת (כדי לקבל עדכונים), ואם אין רשת – מהמכשיר.
+// (תמיד עוקפים את המטמון של הדפדפן, כדי שעדכון יגיע מיד)
 // אריחי מפה: קודם מהמכשיר, ואם אין – מהרשת (ונשמרים להבא, עד 600 אריחים).
 const APP = 'karon-app-v1', TILES = 'karon-tiles-v1', MAX_TILES = 600;
 
@@ -12,7 +13,7 @@ self.addEventListener('fetch', e => {
   const req = e.request; if (req.method !== 'GET') return;
   const u = new URL(req.url);
   if (req.mode === 'navigate' || (u.origin === self.location.origin && /index\.html$|\/$/.test(u.pathname))) {
-    e.respondWith(fetch(req).then(r => { if (r.ok) { const cp = r.clone(); caches.open(APP).then(c => c.put('./index.html', cp)); } return r; })
+    e.respondWith(fetch(req.url, { cache: 'no-store', credentials: 'same-origin' }).then(r => { if (r.ok) { const cp = r.clone(); caches.open(APP).then(c => c.put('./index.html', cp)); } return r; })
       .catch(() => caches.open(APP).then(c => c.match('./index.html')).then(r => r || Response.error())));
     return;
   }

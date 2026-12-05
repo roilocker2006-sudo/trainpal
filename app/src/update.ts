@@ -31,11 +31,13 @@ export function useUpdate(): string | null {
 }
 
 /** עדכון: מנקה את המטמון ופותח את הכתובת הקבועה (שתמיד מצביעה על הגרסה האחרונה) */
-export async function applyUpdate() {
+export async function applyUpdate(v?: string) {
   if (!web) return;
+  try { const regs = await navigator.serviceWorker?.getRegistrations(); await Promise.all((regs || []).map(r => r.update().catch(() => {}))); } catch {}
   try { const ks = await caches.keys(); await Promise.all(ks.filter(k => k.startsWith('karon-app')).map(k => caches.delete(k))); } catch {}
   const main = 'https://raw.githack.com/roilocker2006-sudo/trainpal/main/index.html';
-  if (window.location.href.startsWith(main)) window.location.reload(); else window.location.href = main;
+  // פרמטר חדש בכתובת = הדפדפן והשרת לא יכולים להחזיר עותק ישן
+  window.location.replace(`${main}?v=${encodeURIComponent(v || String(Date.now()))}`);
 }
 
 /** עבודה בלי קליטה: שומר את האפליקציה ואת אריחי המפה במכשיר */
