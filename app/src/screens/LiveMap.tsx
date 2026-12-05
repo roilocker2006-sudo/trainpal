@@ -17,7 +17,22 @@ const project = (lat: number, lon: number, z: number): [number, number] => {
   const s = TILE * 2 ** z, sin = Math.sin((lat * Math.PI) / 180);
   return [((lon + 180) / 360) * s, (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * s];
 };
-const tileUrl = (z: number, x: number, y: number) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
+// כמה ספקי מפה: אם אחד חסום או לא עונה בטלפון – עוברים לבא בתור
+const PROVIDERS: { url: (z: number, x: number, y: number) => string; credit: string }[] = [
+  { url: (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`, credit: '© OpenStreetMap' },
+  { url: (z, x, y) => `https://a.tile.openstreetmap.fr/hot/${z}/${x}/${y}.png`, credit: '© OpenStreetMap France' },
+  { url: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`, credit: '© Esri' },
+];
+let provider = 0; // משותף לכל המפות באפליקציה
+async function tileOk(i: number) {
+  try {
+    const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const tm = setTimeout(() => ctl?.abort(), 6000);
+    const r = await fetch(PROVIDERS[i].url(8, 152, 106), { signal: ctl?.signal } as RequestInit);
+    clearTimeout(tm);
+    return r.ok && (r.headers.get('content-type') || '').startsWith('image');
+  } catch { return false; }
+}
 
 type Pt = { lat: number; lon: number };
 const dur = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} ש׳${m % 60 ? ` ${m % 60} דק׳` : ''}` : `${m} דק׳`);
@@ -77,6 +92,15 @@ export default function LiveMap({ trip, gps, onGps, people, meId }: Props) {
 
   // מצב המפה: זום ומרכז (בפיקסלים של העולם בזום הנוכחי)
   const [z, setZ] = useState(10);
+  const [prov, setProv] = useState(provider);
+  const errs = useRef(0);
+  const nextProv = () => { if (prov < PROVIDERS.length - 1) { provider = prov + 1; errs.current = 0; setProv(provider); } };
+  // בדיקה בהתחלה: אם ספק המפה לא עונה כמו שצריך – מחליפים לפני שהמשתמש רואה מפה ריקה
+  useEffect(() => {
+    let on = true;
+    (async () => { for (let i = provider; i < PROVIDERS.length; i++) { if (await tileOk(i)) { if (on && i !== provider) { provider = i; setProv(i); } return; } } })();
+    return () => { on = false; };
+  }, []);
   const [c, setC] = useState<[number, number] | null>(null);
   const dims = useRef({ w: 0, h: H }); // גודל המפה שמוצגת עכשיו (רגילה או מסך מלא)
   dims.current = full ? { w: win.width, h: win.height } : { w: W, h: H };
@@ -196,7 +220,7 @@ export default function LiveMap({ trip, gps, onGps, people, meId }: Props) {
       <View ref={isFull ? fullRef : boxRef} onLayout={isFull ? undefined : e => setW(e.nativeEvent.layout.width)} {...pan.panHandlers}
         style={[{ height: h, backgroundColor: '#e8eef0', overflow: 'hidden' }, Platform.OS === 'web' && ({ touchAction: 'none', cursor: 'grab', userSelect: 'none' } as object)]}>
         <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, transform: [{ translateX: (ps.mx - w / 2) * (1 - ps.s) }, { translateY: (ps.my - h / 2) * (1 - ps.s) }, { scale: ps.s }] }}>
-          {tiles.map(t => <Image key={`${z}/${t.x}/${t.y}/${t.l}`} source={{ uri: tileUrl(z, t.x, t.y) }} style={{ position: 'absolute', [L]: t.l, top: t.t, width: TILE, height: TILE }} />)}
+          {tiles.map(t => <Image key={`${z}/${t.x}/${t.y}/${t.l}`} source={{ uri: PROVIDERS[prov].url(z, t.x, t.y) }} onError={() => { if (++errs.current >= 4) nextProv(); }} style={{ position: 'absolute', [L]: t.l, top: t.t, width: TILE, height: TILE }} />)}
 
           {/* המסלול – כמו במוביט: קו עבה עם שוליים לבנים, מה שהרכבת כבר עברה באפור */}
           {[0, 1].map(layer => segs.map((seg, si) => {
@@ -269,7 +293,7 @@ export default function LiveMap({ trip, gps, onGps, people, meId }: Props) {
           ))}
         </View>
 
-        <Text pointerEvents="none" style={{ position: 'absolute', bottom: isFull ? 24 : 3, [L]: 6, fontSize: 9, color: '#555', backgroundColor: 'rgba(255,255,255,.7)', paddingHorizontal: 3 }}>© OpenStreetMap</Text>
+        <Text pointerEvents="none" style={{ position: 'absolute', bottom: isFull ? 24 : 3, [L]: 6, fontSize: 9, color: '#555', backgroundColor: 'rgba(255,255,255,.7)', paddingHorizontal: 3 }}>{PROVIDERS[prov].credit}</Text>
       </View>
     );
   };
