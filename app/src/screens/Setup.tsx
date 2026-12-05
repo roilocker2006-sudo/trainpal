@@ -134,7 +134,7 @@ export default function SetupScreen({ initial, invite, onDone }: { initial: Save
           {!!err && <Text style={st.err}>{err}</Text>}
           <Btn label={invite ? 'הצטרפות' : 'עלינו לרכבת'} icon="arrow-back" onPress={go} />
           <Text style={[st.hint, { textAlign: 'center', marginTop: 14 }]}>רק חברים עם קוד הקבוצה רואים אותך. דיווחי עומס נשמרים בלי שם.</Text>
-          <Text style={[st.hint, { textAlign: 'center', marginTop: 6, fontSize: 11 }]}>גרסה 1.5</Text>
+          <Text style={[st.hint, { textAlign: 'center', marginTop: 6, fontSize: 11 }]}>גרסה 1.6</Text>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

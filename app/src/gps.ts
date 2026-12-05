@@ -118,7 +118,7 @@ export function useDeparture(opts: { enabled: boolean; from: string; next: strin
 }
 
 // ---------- למידה: איפה כל קרון עוצר בכל תחנה ----------
-type Point = { offset: number; car: number };
+export type Point = { offset: number; car: number };
 const LKEY = 'karon-stops';
 const pkey = (from: string, next: string) => `${from}>${next}`;
 
@@ -162,4 +162,11 @@ export function suggestCar(points: Point[], offset: number, acc: number): { cars
   const other = Math.max(1, real >= best ? best + 1 : best - 1);
   const sure = points.length >= 5 && spread < CAR_LEN * 0.35 && acc < 12 && Math.abs(real - best) < 0.3;
   return { cars: sure || other === best ? [best] : [best, other], sure };
+}
+
+/** איפה עוצר קרון מסוים בתחנה (מטרים מנקודת התחנה, חיובי = בכיוון הנסיעה) – לפי מה שנלמד */
+export function carStop(points: Point[], car: number): { front: number; at: number; n: number } | null {
+  if (points.length < 2) return null;
+  const front = median(points.map(p => p.offset + (p.car - 0.5) * CAR_LEN));
+  return { front, at: front - (car - 0.5) * CAR_LEN, n: points.length };
 }

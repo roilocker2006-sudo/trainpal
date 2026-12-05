@@ -8,6 +8,8 @@ import CarView, { floorOfSeat, seatName } from './Car';
 import CountCars from './Count';
 import TrainMap from './TrainMap';
 import LiveMap from './LiveMap';
+import PlatformGuide from './Platform';
+import { trainStops } from '../timetable';
 import { askLocation } from '../gps';
 import { framed } from '../live';
 import { F, TA, useT } from '../theme';
@@ -66,6 +68,12 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
   const showMeet = !!meet || onBoard;
   const walk = (n: number) => { if (!inCar) return `${where(n, cars)} של הרכבת`; const d = n - myCar; return d === 0 ? 'אתם כבר שם 🎉' : `${d > 0 ? 'לכו אחורה' : 'לכו קדימה'} ${Math.abs(d) === 1 ? 'קרון אחד' : `${Math.abs(d)} קרונות`}`; };
 
+  // לפני העלייה: לאיזה קרון לכוון – קרון המפגש, אחרת הקרון שבו הכי הרבה חברים
+  const nextSt = (s.trip.train ? trainStops(s.trip.train, s.trip.from, s.trip.to)[1]?.name : undefined) ?? s.trip.to;
+  const friendCars = Array.from({ length: cars }, (_, i) => i + 1).map(n => ({ n, k: byCar(n).filter(m => m.id !== s.id).length })).filter(x => x.k > 0).sort((a, b) => b.k - a.k);
+  const guideCar = inCar || untilDep === null || untilDep > 90 || untilDep < -10 ? 0 : meet || friendCars[0]?.n || 0;
+  const guideWho = byCar(guideCar).filter(m => m.id !== s.id).map(m => m.name).slice(0, 3);
+
   // המלצה: הקרון הכי פנוי לפי דיווחים
   const reported = Array.from({ length: cars }, (_, i) => i + 1).map(n => ({ n, l: carLoad(byCar(n)) })).filter(x => x.l > 0);
   const calm = reported.length >= 2 ? reported.reduce((a, b) => (b.l < a.l ? b : a)) : null;
@@ -78,6 +86,12 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
       {/* מפה חיה – איפה הרכבת, החברים ואני */}
       <LiveMap trip={s.trip} gps={!!s.gps} people={onMyTrain} meId={s.id}
         onGps={framed ? undefined : async () => { tap(); if (await askLocation()) onChange({ ...s, gps: true }); }} />
+
+      {/* איפה לעמוד על הרציף – לפני שעולים */}
+      {guideCar > 0 && (
+        <PlatformGuide from={s.trip.from} next={nextSt} cars={cars} target={guideCar} where={where(guideCar, cars)} gps={!!s.gps}
+          why={meet && meetBy?.id !== s.id ? `${meetBy!.name} מזמין/ה לשם` : `${guideWho.join(', ')} שם`} />
+      )}
 
       {/* קרון מפגש – נפתח רק כשמישהו כבר ברכבת */}
       {showMeet && (
