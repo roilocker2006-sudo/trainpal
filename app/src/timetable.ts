@@ -8,7 +8,39 @@ type Data = {
   services: [number, number, number][];
   trips: [string, number, number[]][];
 };
-const data = raw as unknown as Data;
+// לוח זמנים: מה שבא עם האפליקציה, או גרסה חדשה יותר שהורדה ונשמרה במכשיר (מתעדכן כל שבוע)
+const TT_KEY = 'karon-tt';
+export const TT_URL = 'https://raw.githubusercontent.com/roilocker2006-sudo/trainpal/main/data/timetable.json';
+function pickData(): Data {
+  const bundled = raw as unknown as Data;
+  try {
+    if (typeof localStorage === 'undefined') return bundled;
+    const c = localStorage.getItem(TT_KEY);
+    if (!c) return bundled;
+    const j = JSON.parse(c) as Data;
+    if (j?.stations?.length && j.trips?.length && j.validTo > bundled.validTo) return j;
+  } catch {}
+  return bundled;
+}
+const data = pickData();
+
+/** מוריד לוח זמנים חדש יותר אם יש (נכנס לתוקף בפתיחה הבאה). מחזיר true אם נשמר חדש */
+export async function refreshTimetable(): Promise<boolean> {
+  try {
+    if (typeof localStorage === 'undefined' || typeof fetch === 'undefined') return false;
+    const last = +(localStorage.getItem(TT_KEY + '-at') || 0);
+    if (Date.now() - last < 12 * 3600 * 1000) return false; // פעם בחצי יום מספיק
+    localStorage.setItem(TT_KEY + '-at', String(Date.now()));
+    const r = await fetch(TT_URL, { cache: 'no-store' });
+    if (!r.ok) return false;
+    const j = await r.json() as Data;
+    if (!(j?.stations?.length > 30 && j.trips?.length > 100 && j.validTo > data.validTo)) return false;
+    localStorage.setItem(TT_KEY, JSON.stringify(j));
+    return true;
+  } catch { return false; }
+}
+/** האם לוח הזמנים כבר לא בתוקף (צריך עדכון) */
+export const timetableExpired = () => ymd(new Date()) > data.validTo;
 
 // שמות ברורים יותר לכמה תחנות (השם הרשמי נשאר בנתונים)
 const ALIAS: Record<string, string> = {
@@ -118,6 +150,25 @@ export function findTrains(from: string, to: string, date: Date): Train[] {
     out.push({ id: `${no}@${ymd(date)}`, no, dep: flat[ia + 1], arr: flat[ib + 1], stops: (ib - ia) / 2 - 1, trip: i, date: ymd(date) });
   });
   return out.sort((x, y) => x.dep - y.dep);
+}
+
+export type BoardTrain = { id: string; no: string; dep: number; dest: string; next: { name: string; min: number }[]; date: number };
+/** לוח רכבות: הרכבות הבאות שיוצאות מתחנה (לכל היעדים) */
+export function departures(station: string, date: Date, after: number, limit = 40): BoardTrain[] {
+  const a = stationIndex(station); if (a < 0) return [];
+  const out: BoardTrain[] = [];
+  for (const [no, svc, flat] of data.trips) {
+    if (!runsOn(svc, date)) continue;
+    for (let k = 0; k < flat.length - 2; k += 2) {
+      if (flat[k] !== a) continue;
+      if (flat[k + 1] < after) break;
+      const next: { name: string; min: number }[] = [];
+      for (let j = k + 2; j < flat.length; j += 2) next.push({ name: STATION_NAMES[flat[j]], min: flat[j + 1] });
+      out.push({ id: `${no}@${ymd(date)}`, no, dep: flat[k + 1], dest: next[next.length - 1].name, next, date: ymd(date) });
+      break;
+    }
+  }
+  return out.sort((x, y) => x.dep - y.dep).slice(0, limit);
 }
 
 /** אין רכבת ישירה? מחפש החלפה אחת: התחנה שדרכה מגיעים הכי מוקדם (לפחות 4 דק׳ להחלפה) */

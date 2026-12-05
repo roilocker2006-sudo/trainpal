@@ -6,10 +6,12 @@ export type Saved = {
   id: string; name: string; color: string; group: string; trip: Trip;
   car: number; note: string; load: number; floor: Floor; need: Need; cars: number;
   favorites: Trip[]; notify: boolean;
-  emoji: string; seat: boolean; approx?: boolean; meet?: number; meetTs?: number; boarded?: string; seatId?: string; double?: boolean; last?: boolean; gps?: boolean; asked?: string; v?: number; dl?: number; dlTs?: number; tags?: string[]; nudged?: string; voice?: boolean;
+  emoji: string; seat: boolean; approx?: boolean; meet?: number; meetTs?: number; boarded?: string; seatId?: string; double?: boolean; last?: boolean; gps?: boolean; asked?: string; v?: number; dl?: number; dlTs?: number; tags?: string[]; nudged?: string; voice?: boolean; history?: Past[];
   joinedAt: number; // מתי התחלתי את הנסיעה הנוכחית
   stats: Stats;
 };
+/** נסיעה שהסתיימה – להיסטוריה (נשמר רק במכשיר) */
+export type Past = { from: string; to: string; time: string; date: number; car: number; min: number; friends: number };
 export type Stats = { trips: number; minutes: number; friends: string[]; cars: Record<string, number> };
 
 const KEY = 'karon';

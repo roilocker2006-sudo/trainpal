@@ -4,7 +4,7 @@ import { Animated, Modal, Pressable, ScrollView, Share, View, useWindowDimension
 import { Text, TextInput } from '../T';
 import { Ionicons } from '../Icon';
 import { Saved } from '../store';
-import { FeedItem, Floor, Member, tripKey } from '../useGroup';
+import { FeedItem, Floor, Member, tripKey, Trip } from '../useGroup';
 import { useIsDemo } from '../live';
 import CarView, { floorOfSeat, seatName } from './Car';
 import CountCars from './Count';
@@ -13,6 +13,7 @@ import LiveMap from './LiveMap';
 import Journey, { Pick } from './Journey';
 import { fmt, progress, toMin, trainStops, ymd } from '../timetable';
 import NextTrip from './NextTrip';
+import Board from './Board';
 import { TAGS, bestLoad, carTags, tagInfo, useCrowd } from '../crowd';
 import { askLocation } from '../gps';
 import { framed } from '../live';
@@ -30,6 +31,7 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
   const [help, setHelp] = useState(false);
   const [openCar, setOpenCar] = useState<number | null>(null);
   const [counting, setCounting] = useState(false);
+  const [boardAt, setBoardAt] = useState<string | null>(null);
   const { width } = useWindowDimensions();
 
   useEffect(() => { if (focus == null) return; const t = setTimeout(() => setFocus(null), 2500); return () => clearTimeout(t); }, [focus]);
@@ -59,6 +61,7 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
   const pickLast = () => guard(cars, true, pickLast0);
   const pickCar0 = (n: number, approx = false) => { tap(); onChange({ ...s, car: n, last: false, approx, load: myCar === n ? s.load : 0, seatId: myCar === n ? s.seatId : '', tags: myCar === n ? s.tags : [] }); };
   const pickLast0 = () => { tap(); onChange({ ...s, last: true, car: cars, approx: false, load: myCar === cars ? s.load : 0, seatId: myCar === cars ? s.seatId : '', tags: myCar === cars ? s.tags : [] }); };
+  const newTrip = (t: Trip) => onChange({ ...s, trip: t, car: 0, last: false, seatId: '', boarded: '', asked: '', load: 0, tags: [], meet: 0, meetTs: Date.now(), joinedAt: Date.now() });
   const double = s.double !== false;
   const tk = tripKey(s.trip);
   const board = (car: number | null, last = false) => onChange({ ...s, boarded: tk, ...(car ? { car, last, cars: last ? car : s.cars, approx: false, seatId: '' } : {}) });
@@ -147,8 +150,8 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
 
       {/* הנסיעה נגמרה – לחיצה אחת לנסיעה הבאה */}
       {tripOver && (
-        <NextTrip trip={s.trip} favorites={s.favorites} onOther={onEditTrip}
-          onPick={t => onChange({ ...s, trip: t, car: 0, last: false, seatId: '', boarded: '', asked: '', load: 0, tags: [], meet: 0, meetTs: Date.now(), joinedAt: Date.now() })} />
+        <NextTrip trip={s.trip} favorites={s.favorites} onOther={onEditTrip} onBoard={() => setBoardAt(s.trip.to)}
+          onPick={newTrip} />
       )}
 
       {/* לשלוח למשפחה מתי מגיעים */}
@@ -193,6 +196,21 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
       <LiveMap trip={s.trip} gps={!!s.gps} people={onMyTrain} meId={s.id} riding={inCar}
         onDelay={d => { if (d !== s.dl || Date.now() - (s.dlTs ?? 0) > 120000) onChange({ ...s, dl: d, dlTs: Date.now() }); }}
         onGps={framed ? undefined : async () => { tap(); if (await askLocation()) onChange({ ...s, gps: true }); }} />
+
+      {/* לוח הרכבות בתחנה */}
+      {!inCar && !tripOver && (
+        <Pressable onPress={() => { tap(); setBoardAt(s.trip.from); }} style={({ pressed }) => [st.card, st.rowC, { gap: 12, paddingVertical: 13 }, pressed && { opacity: .85 }]}>
+          <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: C.tealSoft, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="time-outline" size={20} color={C.teal} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[st.body, st.bold]}>{`לוח הרכבות ב${short(s.trip.from)}`}</Text>
+            <Text style={st.hint}>כל הרכבות הבאות, לכל היעדים</Text>
+          </View>
+          <Ionicons name="chevron-back" size={18} color={C.mut} />
+        </Pressable>
+      )}
+      <Board visible={!!boardAt} station={boardAt ?? s.trip.from} onClose={() => setBoardAt(null)} onPick={newTrip} key={boardAt ?? ''} />
 
       {/* מהדלת עד הכיסא – לפני שעולים */}
       {!inCar && !tripOver && (

@@ -9,9 +9,9 @@ import { guessTrip, nearestStation } from '../guess';
 import { F, useT } from '../theme';
 import { short, tap } from '../ui';
 
-type Props = { trip: Trip; favorites: Trip[]; onPick: (t: Trip) => void; onOther: () => void };
+type Props = { trip: Trip; favorites: Trip[]; onPick: (t: Trip) => void; onOther: () => void; onBoard?: () => void };
 
-export default function NextTrip({ trip, favorites, onPick, onOther }: Props) {
+export default function NextTrip({ trip, favorites, onPick, onOther, onBoard }: Props) {
   const { st, C } = useT();
   const [msg, setMsg] = useState('');
   const seen = new Set<string>();
@@ -54,6 +54,12 @@ export default function NextTrip({ trip, favorites, onPick, onOther }: Props) {
         <Ionicons name="locate" size={20} color={C.teal} />
         <Text style={[st.body, { flex: 1 }]}>{msg || 'אני בתחנה – למלא לבד'}</Text>
       </Pressable>
+      {onBoard && (
+        <Pressable onPress={() => { tap(); onBoard(); }} style={st.rowItem}>
+          <Ionicons name="time-outline" size={20} color={C.teal} />
+          <Text style={[st.body, { flex: 1 }]}>{`לוח הרכבות ב${short(trip.to)}`}</Text>
+        </Pressable>
+      )}
       <Pressable onPress={() => { tap(); onOther(); }} style={[st.rowItem, { borderBottomWidth: 0 }]}>
         <Ionicons name="search" size={20} color={C.teal} />
         <Text style={[st.body, { flex: 1 }]}>נסיעה אחרת</Text>

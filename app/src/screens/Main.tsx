@@ -12,7 +12,7 @@ import { Departure, learnedPoints, savePoint, suggestCar, useDeparture } from '.
 import { notify } from '../notify';
 import { inviteUrl } from '../invite';
 import { RTL, tr } from '../i18n';
-import { fmt, progress, trainStops } from '../timetable';
+import { fmt, progress, trainStops, ymd } from '../timetable';
 import TrainTab from './Train';
 import { seatName } from './Car';
 import ChatTab from './Chat';
@@ -74,6 +74,7 @@ export default function MainScreen({ s, onChange, onReset }: { s: Saved; onChang
     onChange({
       ...s, load: 0, note: '', seat: false, approx: false, meet: 0, meetTs: 0, seatId: '', last: false, car: 0, boarded: '', asked: '', joinedAt: Date.now(),
       stats: { trips: st0.trips + 1, minutes: st0.minutes + minutes, friends: Array.from(new Set([...st0.friends, ...friends])).slice(-100), cars },
+      history: [{ from: s.trip.from, to: s.trip.to, time: s.trip.time, date: s.trip.train ? +s.trip.train.split('@')[1] : ymd(new Date()), car: s.last ? -1 : s.car, min: minutes, friends: friends.length }, ...(s.history ?? [])].slice(0, 30),
     });
     setSummary({ minutes, friends, car: s.car });
   };
@@ -86,6 +87,15 @@ export default function MainScreen({ s, onChange, onReset }: { s: Saved; onChang
     notify(`יורדים בתחנה הבאה 🔔`, `${short(s.trip.to)} בעוד כ-${Math.max(1, prog!.left)} דק׳. לא לשכוח כלום!`);
     speak(s.trip.then ? `יורדים בתחנה הבאה – ${short(s.trip.to)}, ומחליפים לרכבת של ${s.trip.then.time}` : `יורדים בתחנה הבאה – ${short(s.trip.to)}!`);
   }, [getOff, tk]);
+  // תזכורת: 10 דקות לפני שהרכבת יוצאת (פעם אחת לכל נסיעה, רק אם עוד לא עליתם)
+  const reminded = useRef('');
+  const soon = until !== null && until <= 10 && until >= 1 && s.car === 0 && !s.last && s.boarded !== tk;
+  useEffect(() => {
+    if (!soon || reminded.current === tk) return;
+    reminded.current = tk; buzz();
+    notify(`הרכבת שלך יוצאת בעוד ${until} דק׳ 🚆`, `${s.trip.time} מ${short(s.trip.from)} ל${short(s.trip.to)}`);
+    speak(`הרכבת שלך יוצאת בעוד ${until} דקות`);
+  }, [soon, tk]);
   const [tab, setTab] = useState<Tab>('train');
   const [seen, setSeen] = useState(0);
   const [draft, setDraft] = useState('');

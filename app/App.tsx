@@ -9,6 +9,14 @@ import MainScreen from './src/screens/Main';
 import Onboarding from './src/screens/Onboarding';
 import { readInvite } from './src/invite';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Pressable, Text } from 'react-native';
+import { applyUpdate, countUse, registerOffline, useUpdate } from './src/update';
+import { supabase } from './src/useGroup';
+import { LANG } from './src/i18n';
+import { tr } from './src/i18n';
+
+registerOffline();
+if (supabase) countUse(row => supabase!.from('daily_use').insert(row as never), LANG);
 
 export default function App() {
   const scheme = useColorScheme();
@@ -30,6 +38,7 @@ export default function App() {
     });
   }, []);
   const update = (s: Saved | null) => { setSaved(s); persist(s); };
+  const newVer = useUpdate();
 
   if (!loaded || !fonts) return <View style={{ flex: 1, backgroundColor: '#06363b' }} />;
   return (
@@ -38,6 +47,11 @@ export default function App() {
         <StatusBar style="light" />
         {intro ? <Onboarding onDone={() => { setOnboarded(); setIntro(false); }} /> :
           saved?.group ? <MainScreen s={saved} onChange={update} onReset={() => { AsyncStorage.clear().catch(() => {}); setSaved(null); setIntro(true); }} /> : <SetupScreen initial={saved} invite={invite} onDone={s => { setInvite(null); update(s); }} />}
+        {!!newVer && (
+          <Pressable onPress={applyUpdate} style={{ position: 'absolute', bottom: 92, left: 16, right: 16, backgroundColor: '#06363b', borderRadius: 16, paddingVertical: 13, paddingHorizontal: 16, alignItems: 'center', boxShadow: '0 8px 24px rgba(0,0,0,.25)' } as any}>
+            <Text style={{ color: '#fff', fontFamily: 'Rubik_700Bold', fontSize: 15 }}>{`✨ ${tr('יש גרסה חדשה של בקרון')} (${newVer}) · ${tr('לחצו לעדכון')}`}</Text>
+          </Pressable>
+        )}
       </View>
     </ThemeCtx.Provider>
   );

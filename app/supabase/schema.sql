@@ -108,3 +108,21 @@ alter table public.feedback enable row level security;
 drop policy if exists "anon send feedback" on public.feedback;
 create policy "anon send feedback" on public.feedback for insert to anon with check (true);
 grant insert on public.feedback to anon;
+
+-- ---------- גרסה 2.5: מונה שימוש אנונימי ----------
+-- פעם ביום לכל מכשיר: תאריך, שפה וגרסה. בלי שם, בלי מזהה, בלי מיקום.
+create table if not exists public.daily_use (
+  id bigint generated always as identity primary key,
+  day date not null default current_date,
+  lang text check (length(lang) <= 3),
+  version text check (length(version) <= 10)
+);
+alter table public.daily_use enable row level security;
+drop policy if exists "anon count use" on public.daily_use;
+create policy "anon count use" on public.daily_use for insert to anon with check (day = current_date);
+grant insert on public.daily_use to anon;
+-- כמה משתמשים בכל יום (לראות ב-Supabase: SQL Editor → select * from usage_by_day)
+create or replace view public.usage_by_day with (security_invoker = true) as
+  select day, count(*) as users, count(*) filter (where lang = 'he') as he, count(*) filter (where lang <> 'he') as other_lang
+  from public.daily_use group by day order by day desc;
+revoke all on public.usage_by_day from anon, authenticated;

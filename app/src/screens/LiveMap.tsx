@@ -10,6 +10,7 @@ import { Ionicons } from '../Icon';
 import { Member, Trip } from '../useGroup';
 import { railSegments, stationCoord, trainStops, ymd } from '../timetable';
 import { useMyPos } from '../gps';
+import { useTrack } from '../track';
 import { F, useT } from '../theme';
 import { Avatar, short, tap } from '../ui';
 
@@ -120,10 +121,11 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
     return list.map(s => { const c = stationCoord(s.name); return c ? { ...s, lat: c[0], lon: c[1] } : null; }).filter(Boolean) as Stop[];
   }, [trip.train, trip.from, trip.to]);
   // הקו לאורך המסילה: לכל קטע בין שתי עצירות – כל התחנות שבדרך
+  const track = useTrack(stops.map(x => x.name)); // המסילה האמיתית (אם כבר הורדה)
   const segs = useMemo(() => {
     const s = railSegments(stops.map(x => x.name));
-    return s.map((pts, i) => (pts.length >= 2 ? pts.map(([lat, lon]) => ({ lat, lon })) : [stops[i], stops[i + 1]] as Pt[]));
-  }, [stops]);
+    return s.map((pts, i) => track[i] ?? (pts.length >= 2 ? pts.map(([lat, lon]) => ({ lat, lon })) : [stops[i], stops[i + 1]] as Pt[]));
+  }, [stops, track]);
   // איחור: מה שמדדו הנוסעים שעל הרכבת ב-10 הדקות האחרונות (חציון)
   const dls = people.filter(m => (m.car > 0 || m.last) && m.dlTs && Date.now() - m.dlTs < 600000).map(m => m.dl ?? 0).sort((a, b) => a - b);
   const delay = dls.length ? dls[dls.length >> 1] : 0;

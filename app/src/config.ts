@@ -13,6 +13,6 @@ export const COLORS = ['#e63946', '#f4a261', '#2a9d8f', '#6a4c93', '#1d7cc4', '#
 
 export const QUICK_REPLIES = ['אני בדרך 🏃', 'שמרתי לך מקום 💺', 'איפה אתם?', 'בואו לקרון שלי', 'הרכבת מאחרת 😩', 'ירדתי 👋'];
 
-export const VERSION = '2.4';
+export const VERSION = '2.5';
 // מפתח MapTiler (ציבורי, מוגבל לדומיין באתר שלהם). ריק = מפות חינמיות של OpenStreetMap
 export const MAPTILER_KEY = '';

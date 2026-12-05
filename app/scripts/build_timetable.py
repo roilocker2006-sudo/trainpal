@@ -21,7 +21,7 @@ def hm(t):
     return int(h) * 60 + int(m)
 
 
-def main(path):
+def main(path, dst=None):
     z = zipfile.ZipFile(path)
     routes = {r['route_id']: r for r in rows(z, 'routes.txt') if r['agency_id'] == RAIL_AGENCY}
     trips = {t['trip_id']: t for t in rows(z, 'trips.txt') if t['route_id'] in routes}
@@ -77,7 +77,7 @@ def main(path):
         'services': svc_list,  # [ימים בשבוע כ-bitmask (ראשון=1), מתאריך, עד תאריך]
         'trips': out_trips,    # [מספר רכבת, אינדקס service, [תחנה, דקות מחצות, תחנה, דקות, ...]]
     }
-    dst = os.path.join(os.path.dirname(__file__), '..', 'src', 'data', 'timetable.json')
+    dst = dst or os.path.join(os.path.dirname(__file__), '..', 'src', 'data', 'timetable.json')
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     with open(dst, 'w', encoding='utf-8') as f:
         json.dump(out, f, ensure_ascii=False, separators=(',', ':'))
@@ -85,4 +85,4 @@ def main(path):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1])
+    main(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else None)

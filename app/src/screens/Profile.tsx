@@ -6,7 +6,7 @@ import { Ionicons } from '../Icon';
 import { COLORS } from '../config';
 import { Saved } from '../store';
 import { useIsDemo } from '../live';
-import { TA, useT } from '../theme';
+import { F, TA, useT } from '../theme';
 import { Avatar, Chip, EMOJIS, NEEDS, short, tap } from '../ui';
 import { askPermission } from '../notify';
 import LocationCard from './LocationCard';
@@ -15,6 +15,7 @@ import { LANG, LANGS, setLang, tr } from '../i18n';
 import { CONTACT_URL } from '../legal';
 import { supabase } from '../useGroup';
 import { VERSION } from '../config';
+import { nextTrip } from '../timetable';
 
 export default function ProfileTab({ s, onChange, share, leave, reset }: { s: Saved; onChange: (s: Saved) => void; share: () => void; leave: () => void; reset: () => void }) {
   const [legal, setLegal] = useState(false);
@@ -34,6 +35,7 @@ export default function ProfileTab({ s, onChange, share, leave, reset }: { s: Sa
     if (Platform.OS === 'web') { if (typeof window !== 'undefined' && window.confirm(tr(q))) go(); }
     else Alert.alert(tr('מחיקת הנתונים'), tr(q), [{ text: tr('ביטול'), style: 'cancel' }, { text: tr('למחוק'), style: 'destructive', onPress: go }]);
   };
+  const [showAll, setShowAll] = useState(false);
   const { st, C } = useT();
   const isDemo = useIsDemo(s.group);
   const [name, setName] = useState(s.name);
@@ -90,6 +92,21 @@ export default function ProfileTab({ s, onChange, share, leave, reset }: { s: Sa
           ))}
         </View>
         <Text style={[st.hint, { marginTop: 10 }]}>{s.stats.trips ? 'לחצו "הגעתי" בסוף כל נסיעה כדי לעדכן.' : 'בסוף הנסיעה לחצו "הגעתי" בכרטיס הנסיעה, והנתונים יתחילו להצטבר.'}</Text>
+        {!!s.history?.length && (
+          <View style={{ marginTop: 12 }}>
+            <Text style={[st.label, { marginTop: 4 }]}>נסיעות אחרונות</Text>
+            {s.history.slice(0, showAll ? 30 : 4).map((h, i) => (
+              <Pressable key={i} onPress={() => { tap(); const n = nextTrip(h.from, h.to); if (n) onChange({ ...s, trip: n, car: 0, last: false, seatId: '', boarded: '', asked: '', load: 0, tags: [], joinedAt: Date.now() }); }} style={[st.rowItem, i === Math.min(s.history!.length, showAll ? 30 : 4) - 1 && { borderBottomWidth: 0 }]}>
+                <Ionicons name="train-outline" size={18} color={C.teal} />
+                <View style={{ flex: 1 }}>
+                  <Text style={[st.body, st.bold]} numberOfLines={1}>{`${short(h.from)} ← ${short(h.to)}`}</Text>
+                  <Text style={st.hint}>{`${String(h.date % 100).padStart(2, '0')}/${String(Math.floor(h.date / 100) % 100).padStart(2, '0')} · ${h.time} · ${h.min} דק׳${h.car > 0 ? ` · קרון ${h.car}` : h.car < 0 ? ' · הקרון האחרון' : ''}${h.friends ? ` · עם ${h.friends} חברים` : ''}`}</Text>
+                </View>
+              </Pressable>
+            ))}
+            {s.history.length > 4 && <Pressable onPress={() => { tap(); setShowAll(!showAll); }} hitSlop={6}><Text style={[st.hint, { color: C.teal, fontFamily: F.m, marginTop: 6 }]}>{showAll ? 'פחות' : `כל ${s.history.length} הנסיעות`}</Text></Pressable>}
+          </View>
+        )}
       </View>
 
       {/* קבוצה */}
