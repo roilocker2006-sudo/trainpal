@@ -6,6 +6,7 @@ import { FeedItem, Floor, Member, tripKey } from '../useGroup';
 import { useIsDemo } from '../live';
 import CarView, { floorOfSeat, seatName } from './Car';
 import CountCars from './Count';
+import TrainMap from './TrainMap';
 import { F, TA, useT } from '../theme';
 import { Avatar, Btn, DemoBadge, NEEDS, PopIn, carLoad, kindColor, kindIcon, hhmm, loads, minutesUntil, short, tap } from '../ui';
 
@@ -34,9 +35,6 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
   const cars = known ? Math.max(known, maxCar) : Math.max(4, maxCar + (anyLast ? 1 : 0));
   const carOf = (m: Member) => (m.last ? cars : m.car);
   const myCar = s.last ? cars : s.car;
-  const cols = width > 700 ? 4 : cars <= 4 ? 2 : 2;
-  const inner = Math.min(width, 900) - 32 - 36;
-  const size = (inner - (cols - 1) * 12) / cols;
   const others = all.filter(m => m.id !== s.id && tripKey(m) !== tripKey(s.trip));
   const friends = all.filter(m => m.id !== s.id);
   const notes = onMyTrain.filter(m => m.note && m.id !== s.id);
@@ -146,38 +144,9 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
           </View>
         </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1 }}>
-          <View style={[st.rowC, st.stripWrap, { gap: 3, flex: 1, minWidth: cars * 34 }]}>
-            <View style={st.stripLoco}><Ionicons name="train" size={14} color="#fff" /></View>
-            {Array.from({ length: cars }, (_, i) => i + 1).map(n => {
-              const ppl = byCar(n);
-              const ld = L.find(l => l.v === carLoad(ppl));
-              return (
-                <View key={n} style={[st.rowC, { flex: 1, gap: 3 }]}>
-                  <View style={st.coupler} />
-                  <Pressable onPress={() => { tap(); setOpenCar(n); }} style={[st.stripCar, { backgroundColor: ld ? ld.color : ppl.length ? C.tealLine : C.off }, myCar === n && { borderWidth: 2, borderColor: C.coral }]}>
-                    <Text style={[st.stripText, { color: ld ? '#fff' : C.ink }]}>{n}</Text>
-                    {ppl.length > 0 && <View style={[st.stripBadge, { backgroundColor: ld ? '#fff' : C.teal }]} />}
-                  </Pressable>
-                </View>
-              );
-            })}
-            {unknown && (
-              <View style={[st.rowC, { gap: 3 }]}>
-                <View style={st.coupler} />
-                <Pressable onPress={() => { tap(); setCounting(true); }} accessibilityLabel="אורך הרכבת לא ידוע – לספור קרונות" style={[st.stripCar, { flex: 0, width: 30, backgroundColor: 'transparent', borderWidth: 1.5, borderStyle: 'dashed', borderColor: C.mut }]}>
-                  <Text style={[st.stripText, { color: C.mut }]}>?</Text>
-                </Pressable>
-              </View>
-            )}
-          </View>
-        </ScrollView>
-        {unknown && <Text style={[st.hint, { marginTop: 6 }]}>לא יודעים כמה קרונות יש? לא צריך. מספרים סופרים מהקרון הראשון, והאורך מתעדכן לפי החברים. מי שבסוף לוחץ "הקרון האחרון".</Text>}
-        <View style={[st.rowC, { gap: 6, marginBottom: 4 }]}>
-          <Ionicons name="arrow-forward" size={14} color={C.teal} />
-          <Text style={[st.hint, { fontFamily: F.m, color: C.teal }]}>קדימה = הכיוון שבו נוסעים, לכיוון {short(s.trip.to)}</Text>
-        </View>
-        <Text style={[st.hint, { marginBottom: 12 }]}>לחצו על קרון כדי לראות את המושבים בפנים · הצבע מראה עומס</Text>
+        <TrainMap cars={cars} unknown={unknown} myCar={myCar} meId={s.id} focus={focus} to={s.trip.to} byCar={byCar} where={n => where(n, cars)}
+          onOpen={n => setOpenCar(n)} onCount={() => setCounting(true)} />
+        <View style={{ height: 16 }} />
 
         {/* לא יודעים מה מספר הקרון? */}
         <View style={[st.empty, { marginTop: 0, marginBottom: 14, borderStyle: 'solid', borderColor: help ? C.teal : C.line, flexDirection: 'column', alignItems: 'stretch', gap: 0 }]}>
@@ -265,11 +234,6 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
           </Pressable>
         )}
 
-        <View style={[st.row, { flexWrap: 'wrap', gap: 12 }]}>
-          {Array.from({ length: cars }, (_, i) => i + 1).map(n => (
-            <CarTile key={n} n={n} pos={where(n, cars)} size={size} people={byCar(n)} mine={myCar === n} focus={focus === n} meId={s.id} onPress={() => { tap(); setOpenCar(n); }} />
-          ))}
-        </View>
       </View>
 
       {/* הקרון שלי */}
@@ -421,57 +385,6 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
         </View>
       </Modal>
     </ScrollView>
-  );
-}
-
-function CarTile({ n, pos, size, people, mine, focus, meId, onPress }: { n: number; pos: string; size: number; people: Member[]; mine: boolean; focus: boolean; meId: string; onPress: () => void }) {
-  const { st, C } = useT();
-  const ld = loads(C).find(l => l.v === carLoad(people));
-  const shown = people.slice(0, 4);
-  const scale = useRef(new Animated.Value(1)).current;
-  useEffect(() => {
-    if (!focus) return;
-    Animated.sequence([
-      Animated.timing(scale, { toValue: 1.06, duration: 160, useNativeDriver: true }),
-      Animated.spring(scale, { toValue: 1, friction: 4, useNativeDriver: true }),
-    ]).start();
-  }, [focus]);
-  return (
-    <Animated.View style={{ transform: [{ scale }] }}>
-      <Pressable onPress={onPress} accessibilityLabel={`קרון ${n}, ${pos}, ${people.map(m => m.name).join(', ') || 'אין חברים'}${ld ? `, ${ld.label}` : ''}`}
-        style={({ pressed }) => [st.car, { width: size, height: size }, people.length > 0 && st.carFull, mine && st.carMine, focus && st.carFocus, pressed && { opacity: .9 }]}>
-        <View style={[st.between, { alignItems: 'flex-start' }]}>
-          <View>
-            <Text style={st.carLabel}>קרון</Text>
-            <Text style={[st.carNo, mine && { color: C.coral }]}>{n}</Text>
-            <Text style={[st.hint, { fontSize: 11, marginTop: -2 }]}>{pos}</Text>
-          </View>
-          {mine && <View style={st.hereTag}><Text style={st.hereText}>את/ה כאן</Text></View>}
-        </View>
-
-        {people.length > 0 ? (
-          <View style={st.rowC}>
-            {shown.map((m, i) => (
-              <View key={m.id} style={{ marginStart: i === 0 ? 0 : -8, zIndex: 10 - i }}>
-                <PopIn><Avatar m={m} size={36} me={m.id === meId} ring badges /></PopIn>
-              </View>
-            ))}
-            {people.length > 4 && <Text style={[st.hint, { marginStart: 6 }]}>+{people.length - 4}</Text>}
-          </View>
-        ) : <View />}
-
-        {ld ? (
-          <View>
-            <View style={[st.row, { gap: 3 }]}>
-              {[1, 2, 3].map(i => <View key={i} style={[st.meter, { backgroundColor: ld.v >= i ? ld.color : C.off }]} />)}
-            </View>
-            <Text style={[st.meterText, { color: ld.color }]}>{ld.label}</Text>
-          </View>
-        ) : (
-          <Text style={[st.hint, { fontSize: 12 }, people.some(p => p.seat && p.id !== meId) && { color: C.green, fontFamily: F.m }]} numberOfLines={1}>{people.some(p => p.seat && p.id !== meId) ? '💺 יש מקום ליד חבר' : people.length ? people.map(m => (m.id === meId ? 'אני' : m.name)).join(', ') : 'פנוי לחברים'}</Text>
-        )}
-      </Pressable>
-    </Animated.View>
   );
 }
 
