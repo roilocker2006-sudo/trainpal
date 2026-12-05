@@ -70,6 +70,14 @@ export default function MainScreen({ s, onChange, onReset }: { s: Saved; onChang
     });
     setSummary({ minutes, friends, car: s.car });
   };
+  // שעון מעורר: מתקרבים ליעד – רטט והתראה פעם אחת לכל נסיעה
+  const getOff = !!prog && prog.state === 'riding' && prog.next.name === s.trip.to && prog.left <= 3 && (s.car > 0 || !!s.last);
+  const alerted = useRef('');
+  useEffect(() => {
+    if (!getOff || alerted.current === tk) return;
+    alerted.current = tk; buzz();
+    notify(`יורדים בתחנה הבאה 🔔`, `${short(s.trip.to)} בעוד כ-${Math.max(1, prog!.left)} דק׳. לא לשכוח כלום!`);
+  }, [getOff, tk]);
   const [tab, setTab] = useState<Tab>('train');
   const [seen, setSeen] = useState(0);
   const [draft, setDraft] = useState('');
@@ -136,6 +144,7 @@ export default function MainScreen({ s, onChange, onReset }: { s: Saved; onChang
                   </View>
                   <Text style={[st.hint, { textAlign: 'center', marginTop: 12, color: prog.state === 'arrived' ? C.coral : C.teal, fontFamily: F.m }]}>
                     {prog.state === 'before' ? (prog.mins > 60 ? `יוצאת בעוד ${Math.floor(prog.mins / 60)} ש׳ ${prog.mins % 60} דק׳` : prog.mins > 0 ? `יוצאת בעוד ${prog.mins} דק׳` : 'יוצאת עכשיו!')
+                      : getOff ? `🔔 יורדים בתחנה הבאה – ${short(s.trip.to)}!`
                       : prog.state === 'riding' ? `התחנה הבאה: ${short(prog.next.name)} · ${fmt(prog.next.min + delay)} · עוד ${prog.left} דק׳ ליעד`
                       : 'הגעתם ליעד? לחצו "הגעתי" 🏁'}
                     {delay >= 2 && prog.state !== 'arrived' ? ` · ⏱️ מאחרת ${delay} דק׳ (לפי נוסעים)` : ''}
@@ -182,7 +191,7 @@ export default function MainScreen({ s, onChange, onReset }: { s: Saved; onChang
 
       {tab !== 'train' && header}
       <View style={{ flex: 1 }}>
-        {tab === 'train' && <TrainTab header={header} focus={focus} setFocus={setFocus} onFriend={setFriend} s={s} onChange={onChange} members={members} feed={feed} share={share} openChat={openChat} />}
+        {tab === 'train' && <TrainTab header={header} focus={focus} setFocus={setFocus} onFriend={setFriend} s={s} onChange={onChange} members={members} feed={feed} share={share} openChat={openChat} onEditTrip={() => setEditTrip(true)} />}
         {tab === 'chat' && <ChatTab messages={messages} meId={s.id} send={send} draft={draft} clearDraft={() => setDraft('')} />}
         {tab === 'me' && <ProfileTab s={s} onChange={onChange} share={share} leave={() => onChange({ ...s, group: '' })} reset={onReset} />}
       </View>

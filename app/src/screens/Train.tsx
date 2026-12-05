@@ -9,16 +9,17 @@ import CountCars from './Count';
 import TrainMap from './TrainMap';
 import LiveMap from './LiveMap';
 import Journey, { Pick } from './Journey';
-import { trainStops } from '../timetable';
+import { progress, trainStops, ymd } from '../timetable';
+import NextTrip from './NextTrip';
 import { TAGS, bestLoad, carTags, tagInfo, useCrowd } from '../crowd';
 import { askLocation } from '../gps';
 import { framed } from '../live';
 import { F, TA, useT } from '../theme';
 import { Avatar, Btn, DemoBadge, NEEDS, PopIn, carLoad, kindColor, kindIcon, hhmm, loads, minutesUntil, short, tap } from '../ui';
 
-type Props = { header: React.ReactNode; focus: number | null; setFocus: (n: number | null) => void; onFriend: (m: Member) => void; s: Saved; onChange: (s: Saved) => void; members: Record<string, Member>; feed: FeedItem[]; share: () => void; openChat: (text?: string) => void };
+type Props = { header: React.ReactNode; focus: number | null; setFocus: (n: number | null) => void; onFriend: (m: Member) => void; s: Saved; onChange: (s: Saved) => void; members: Record<string, Member>; feed: FeedItem[]; share: () => void; openChat: (text?: string) => void; onEditTrip: () => void };
 
-export default function TrainTab({ header, focus, setFocus, onFriend, s, onChange, members, feed, share, openChat }: Props) {
+export default function TrainTab({ header, focus, setFocus, onFriend, s, onChange, members, feed, share, openChat, onEditTrip }: Props) {
   const { st, C } = useT();
   const isDemo = useIsDemo(s.group);
   const L = loads(C);
@@ -92,6 +93,20 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
   const pickLoad = pickBest ? `${pickBest.src === 'usual' ? 'בד"כ ' : ''}${L.find(l => l.v === pickBest.v)?.label}` : undefined;
   const delay = (() => { const d = onMyTrain.filter(m => (m.car > 0 || m.last) && m.dlTs && Date.now() - m.dlTs < 600000).map(m => m.dl ?? 0).sort((a, b) => a - b); return d.length ? d[d.length >> 1] : 0; })();
   const leftMin = untilDep === null ? null : untilDep + delay;
+  // דקה אחרי העלייה – אם עוד לא דיווחו – שואלים איך בקרון
+  const [nudgeOn, setNudgeOn] = useState(false);
+  const needNudge = inCar && !s.load && !(s.tags?.length) && s.nudged !== tk;
+  useEffect(() => { setNudgeOn(false); if (!needNudge) return; const t = setTimeout(() => setNudgeOn(true), isDemo ? 8000 : 60000); return () => clearTimeout(t); }, [needNudge, s.car]);
+  const nudge = needNudge && nudgeOn;
+  // הנסיעה נגמרה: רכבת של יום קודם, או 20 דקות אחרי ההגעה (בלי לעלות לקרון)
+  const tripOver = (() => {
+    if (!s.trip.train) return false;
+    const d = +s.trip.train.split('@')[1];
+    const st0 = trainStops(s.trip.train, s.trip.from, s.trip.to);
+    if (!st0.length) return d < ymd(new Date());
+    const pr = progress(st0, d, delay);
+    return !!pr && pr.state === 'arrived' && pr.mins > 20;
+  })();
   const whenText = `${s.trip.time} מ${short(s.trip.from)}` + (leftMin === null ? '' : leftMin > 60 ? ` · בעוד ${Math.floor(leftMin / 60)} ש׳ ${leftMin % 60} דק׳` : leftMin > 0 ? ` · בעוד ${leftMin} דק׳` : leftMin > -3 ? ' · יוצאת עכשיו!' : '');
   const saver = pick ? byCar(pick.car).find(m => m.id !== s.id && m.seat) : undefined;
   const seatText = saver ? `${saver.name} שומר/ת לך מקום${saver.seatId ? ` · ${seatName(saver.seatId)}` : ''} 💺`
@@ -105,13 +120,40 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
       <View style={{ marginHorizontal: -16 }}>{header}</View>
       {isDemo && <View style={{ marginTop: 12 }}><DemoBadge /></View>}
 
+      {/* דקה אחרי שעלו: דיווח בלחיצה אחת – זה מה שעוזר לכל הנוסעים */}
+      {nudge && (
+        <PopIn>
+          <View style={[st.card, { borderWidth: 2, borderColor: C.coral }]}>
+            <View style={st.between}>
+              <Text style={[st.h3, { flex: 1 }]}>איך {s.last ? 'בקרון האחרון' : `בקרון ${s.car}`}? 👀</Text>
+              <Pressable hitSlop={10} onPress={() => { tap(); onChange({ ...s, nudged: tk }); }} accessibilityLabel="לא עכשיו"><Ionicons name="close" size={20} color={C.mut} /></Pressable>
+            </View>
+            <Text style={[st.hint, { marginTop: 2 }]}>לחיצה אחת – וכל מי שבדרך לרכבת הזו יודע לאן לעלות</Text>
+            <View style={[st.row, { gap: 8, marginTop: 12 }]}>
+              {L.map(l => (
+                <Pressable key={l.v} onPress={() => { tap(); onChange({ ...s, load: l.v, nudged: tk }); }} style={({ pressed }) => [st.seg, { borderColor: l.color }, pressed && { opacity: .8 }]}>
+                  <Ionicons name={l.icon} size={18} color={l.color} />
+                  <Text style={st.segText}>{l.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        </PopIn>
+      )}
+
+      {/* הנסיעה נגמרה – לחיצה אחת לנסיעה הבאה */}
+      {tripOver && (
+        <NextTrip trip={s.trip} favorites={s.favorites} onOther={onEditTrip}
+          onPick={t => onChange({ ...s, trip: t, car: 0, last: false, seatId: '', boarded: '', asked: '', load: 0, tags: [], meet: 0, meetTs: Date.now(), joinedAt: Date.now() })} />
+      )}
+
       {/* מפה חיה – איפה הרכבת, החברים ואני */}
       <LiveMap trip={s.trip} gps={!!s.gps} people={onMyTrain} meId={s.id} riding={inCar}
         onDelay={d => { if (d !== s.dl || Date.now() - (s.dlTs ?? 0) > 120000) onChange({ ...s, dl: d, dlTs: Date.now() }); }}
         onGps={framed ? undefined : async () => { tap(); if (await askLocation()) onChange({ ...s, gps: true }); }} />
 
       {/* מהדלת עד הכיסא – לפני שעולים */}
-      {!inCar && (
+      {!inCar && !tripOver && (
         <Journey from={s.trip.from} next={nextSt} cars={cars} pick={pick} where={n => where(n, cars)} gps={!!s.gps}
           when={whenText} delay={delay} tags={pick ? carTags(byCar(pick.car), crowd[pick.car]) : []} seat={seatText} loadLabel={pickLoad}
           onBoard={n => pickCar0(n)} onGps={framed ? undefined : async () => { if (await askLocation()) onChange({ ...s, gps: true }); }} />

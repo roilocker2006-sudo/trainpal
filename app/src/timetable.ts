@@ -156,3 +156,14 @@ export function railSegments(names: string[]): [number, number][][] {
     return between(a, b).map(s => [data.stations[s][1], data.stations[s][2]] as [number, number]);
   });
 }
+
+/** הרכבת הבאה בין שתי תחנות: היום (מעכשיו), ואם אין – מחר */
+export function nextTrip(from: string, to: string): { from: string; to: string; time: string; arr: string; train: string } | null {
+  const now = new Date(), m = now.getHours() * 60 + now.getMinutes();
+  for (let d = 0; d < 2; d++) {
+    const date = new Date(Date.now() + d * 86400000);
+    const t = findTrains(from, to, date).find(x => d > 0 || x.dep >= m - 2);
+    if (t) return { from, to, time: fmt(t.dep), arr: fmt(t.arr), train: t.id };
+  }
+  return null;
+}
