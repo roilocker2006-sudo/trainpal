@@ -4,10 +4,10 @@ import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import { stationCoord } from './timetable';
 import { framed } from './live';
+import { overpass } from './overpass';
 
 export type Pt = { lat: number; lon: number };
 const KEY = 'karon-plt:';
-const API = 'https://overpass-api.de/api/interpreter';
 const web = Platform.OS === 'web' && typeof window !== 'undefined';
 const read = (st: string): Pt[][] | null => { try { const v = localStorage.getItem(KEY + st); return v ? JSON.parse(v) : null; } catch { return null; } };
 
@@ -21,8 +21,7 @@ export function usePlatforms(st: string): Pt[][] {
     let on = true;
     const a = `(around:350,${A[0].toFixed(5)},${A[1].toFixed(5)})`;
     const q = `[out:json][timeout:20];(way["railway"="platform"]${a};way["public_transport"="platform"]["train"="yes"]${a};);out geom;`;
-    fetch(API, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } })
-      .then(r => (r.ok ? r.json() : null))
+    overpass(q)
       .then(j => {
         if (!j) return;
         const seen = new Set<number>();

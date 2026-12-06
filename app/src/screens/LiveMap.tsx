@@ -273,7 +273,7 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
   const zRef = useRef(z); zRef.current = z;
   /** זום סביב נקודה במסך (mx,my) – הנקודה שמתחת לאצבע נשארת במקום */
   const zoomAt = (dz: number, mx: number, my: number, from = cRef.current) => {
-    const nz = Math.max(6, Math.min(18, zRef.current + dz)); if (!from) return;
+    const nz = Math.max(6, Math.min(19, zRef.current + dz)); if (!from) return;
     const k = 2 ** (nz - zRef.current), { w, h } = dims.current;
     const wx = from[0] + mx - w / 2, wy = from[1] + my - h / 2;
     setZ(nz); setC([wx * k - (mx - w / 2), wy * k - (my - h / 2)]);

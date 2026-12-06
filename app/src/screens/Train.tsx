@@ -16,7 +16,7 @@ import NextTrip from './NextTrip';
 import Board from './Board';
 import SideTrain from './SideTrain';
 import { CONF_TEXT, TAGS, bestLoad, carTags, confOf, tagInfo, useCrowd } from '../crowd';
-import { askLocation, savePoint, trainLen, useMyPos } from '../gps';
+import { askLocation, savePoint, saveTrainLen, trainLen, useMyPos } from '../gps';
 import { usePlatform } from '../platform';
 import PlatformCard from './PlatformCard';
 import StationSat from './StationSat';
@@ -44,6 +44,7 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
   // אורך הרכבת שנלמד במיפוי – לפי מספר הרכבת
   const trainNo = s.trip.train?.split('@')[0];
   const [mapped, setMapped] = useState<number | null>(null);
+  const [lenEdit, setLenEdit] = useState(false);
   useEffect(() => { setMapped(null); if (!trainNo) return; let on = true; trainLen(trainNo).then(n => on && setMapped(n)); return () => { on = false; }; }, [trainNo]);
   // אורך הרכבת: קודם מה שנמדד במיפוי (שלי או של כולם). אחרת – מה שמישהו בקבוצה יודע, או הקרון הכי רחוק שדווח
   const known = Math.max(0, ...onMyTrain.map(m => m.cars || 0));
@@ -362,6 +363,24 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
             <Text style={st.locoText}>{onMyTrain.length} ברכבת שלך · {unknown ? `לפחות ${cars} קרונות` : `${cars} קרונות`}</Text>
           </View>
         </View>
+
+        {/* כמה קרונות? מי שרואה את הרכבת סופר פעם אחת – וכל מי שעל אותה רכבת יודע */}
+        {trainNo && (unknown || lenEdit) && (inCar || (untilDep !== null && untilDep <= 3 && untilDep >= -2)) && (
+          <View style={{ marginTop: 10, padding: 10, borderRadius: 12, backgroundColor: C.tealSoft }}>
+            <Text style={[st.hint, { fontFamily: F.m, color: C.deep }]}>כמה קרונות יש ברכבת הזו? (אפשר לספור כשהיא עוצרת)</Text>
+            <View style={[st.rowC, { gap: 6, marginTop: 8, flexWrap: 'wrap' }]}>
+              {[2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => (
+                <Pressable key={n} accessibilityLabel={`${n} קרונות`} onPress={() => { tap(); saveTrainLen(trainNo, n); setMapped(n); setLenEdit(false); }}
+                  style={{ minWidth: 34, paddingVertical: 7, paddingHorizontal: 8, borderRadius: 10, alignItems: 'center', backgroundColor: mapped === n ? C.teal : '#fff' }}>
+                  <Text style={{ fontFamily: F.b, fontSize: 14, color: mapped === n ? '#fff' : C.deep }}>{String(n)}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        )}
+        {trainNo && !unknown && !lenEdit && (inCar || (untilDep !== null && untilDep <= 3 && untilDep >= -2)) && (
+          <Pressable hitSlop={8} onPress={() => { tap(); setLenEdit(true); }} style={{ marginTop: 6 }}><Text style={[st.hint, { color: C.teal, fontFamily: F.m }]}>מספר הקרונות לא נכון? לתקן</Text></Pressable>
+        )}
 
         <SideTrain cars={cars} double={double} myCar={myCar} meId={s.id} byCar={byCar} crowd={crowd} onOpen={n => setOpenCar(n)}
           moving={!tripOver && untilDep !== null && untilDep < 0} />

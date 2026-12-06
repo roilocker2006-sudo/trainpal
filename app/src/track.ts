@@ -4,10 +4,10 @@ import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import { stationCoord } from './timetable';
 import { framed } from './live';
+import { overpass } from './overpass';
 
 type Pt = { lat: number; lon: number };
 const KEY = 'karon-trk:';
-const API = 'https://overpass-api.de/api/interpreter';
 const web = Platform.OS === 'web' && typeof window !== 'undefined';
 
 const m = (a: Pt, b: Pt) => Math.hypot((a.lat - b.lat) * 110540, (a.lon - b.lon) * 111320 * Math.cos((a.lat * Math.PI) / 180));
@@ -87,9 +87,8 @@ async function fetchChunk(names: string[]): Promise<void> {
   const pad = 0.012;
   const S = Math.min(...cs.map(c => c[0])) - pad, N = Math.max(...cs.map(c => c[0])) + pad, W = Math.min(...cs.map(c => c[1])) - pad, E = Math.max(...cs.map(c => c[1])) + pad;
   const q = `[out:json][timeout:25];way["railway"="rail"]["service"!~"yard|siding|spur"](${S.toFixed(4)},${W.toFixed(4)},${N.toFixed(4)},${E.toFixed(4)});out geom;`;
-  const r = await fetch(API, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
-  if (!r.ok) return;
-  const j = await r.json();
+  const j = await overpass(q);
+  if (!j) return;
   const g = buildGraph(j.elements ?? []);
   if (g.pts.length < 2) return;
   for (let i = 0; i + 1 < names.length; i++) {
