@@ -239,7 +239,7 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
       )}
 
       {/* מפה חיה – איפה הרכבת, החברים ואני */}
-      <LiveMap trip={s.trip} gps={!!s.gps} people={onMyTrain} meId={s.id} riding={inCar}
+      <LiveMap trip={s.trip} gps={!!s.gps} people={onMyTrain} meId={s.id} riding={inCar} cars={cars} crowd={crowd} myCar={myCar}
         onDelay={d => { if (d !== s.dl || Date.now() - (s.dlTs ?? 0) > 120000) onChange({ ...s, dl: d, dlTs: Date.now() }); }}
         onGps={framed ? undefined : async () => { tap(); if (await askLocation()) onChange({ ...s, gps: true }); }} />
 

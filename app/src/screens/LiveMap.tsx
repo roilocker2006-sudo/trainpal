@@ -13,6 +13,9 @@ import { useMyPos } from '../gps';
 import { useTrack } from '../track';
 import { F, useT } from '../theme';
 import { Avatar, short, tap } from '../ui';
+import { Crowd } from '../crowd';
+import { CAR_LEN } from '../gps';
+import CarStrip, { carVal, loadColor } from './CarStrip';
 
 const TILE = 256;
 const L = I18nManager.isRTL ? 'right' : 'left'; // צד שמאל אמיתי של המסך גם בעברית
@@ -75,7 +78,7 @@ function trainNow(stops: Stop[], date: number, delay = 0) {
   return { at: { lat: a.lat + (b.lat - a.lat) * f, lon: a.lon + (b.lon - a.lon) * f }, state: 'riding' as const, mins: Math.ceil(b.min - t), next: b, prev: a, seg: i - 1, f };
 }
 
-type Props = { trip: Trip; gps: boolean; onGps?: () => void; people: Member[]; meId: string; riding?: boolean; onDelay?: (d: number) => void };
+type Props = { trip: Trip; gps: boolean; onGps?: () => void; people: Member[]; meId: string; riding?: boolean; onDelay?: (d: number) => void; cars?: number; crowd?: Crowd; myCar?: number };
 
 /** איפה אני על הקו (הנקודה הקרובה), ואיזו שעה לפי לוח הזמנים מתאימה לנקודה הזו */
 function timeAt(segs: Pt[][], stops: Stop[], p: Pt): { min: number; off: number } | null {
@@ -111,7 +114,7 @@ function snapTo(segs: Pt[][], p: Pt): { at: Pt; d: number } | null {
   return best;
 }
 
-export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDelay }: Props) {
+export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDelay, cars = 0, crowd = {}, myCar = 0 }: Props) {
   const { st, C } = useT();
   const [W, setW] = useState(0);
   const H = 300;
@@ -333,6 +336,25 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
             );
           })()}
 
+          {/* בזום קרוב: הקרונות עצמם על המסילה, צבועים לפי העומס */}
+          {tr && cars > 0 && z >= 16 && tr.state === 'riding' && segs[tr.seg] && (() => {
+            const sg = segs[tr.seg]!;
+            let km = 0; for (let i = 1; i < sg.length; i++) km += mlen(sg[i - 1], sg[i]);
+            if (km <= 0) return null;
+            const df = CAR_LEN / 1000 / km;
+            return Array.from({ length: cars }, (_, i) => i + 1).map(n => {
+              const fa = tr.f - (n - 1) * df, fb = tr.f - n * df;
+              if (fb < 0) return null;
+              const [x1, y1] = scr(along(sg, fa)), [x2, y2] = scr(along(sg, fb));
+              const cx = (x1 + x2) / 2, cy = (y1 + y2) / 2, len = Math.hypot(x2 - x1, y2 - y1);
+              const a2 = Math.atan2(y2 - y1, (x2 - x1) * (L === 'left' ? 1 : -1)) * 180 / Math.PI;
+              const x = carVal(crowd, n);
+              return <View key={n} pointerEvents="none" style={{ position: 'absolute', [L]: cx - len / 2 + 1, top: cy - 6, width: Math.max(4, len - 2), height: 12, borderRadius: 3, backgroundColor: x ? loadColor(x.v, C) : '#f4f7f6', borderWidth: 1, borderColor: myCar === n ? '#2584ff' : '#0c1f22', alignItems: 'center', justifyContent: 'center', transform: [{ rotate: `${a2}deg` }] }}>
+                {len > 18 && <Text style={{ fontFamily: F.b, fontSize: 8, lineHeight: 10, color: x ? '#fff' : '#0c1f22', transform: [{ rotate: `${-a2}deg` }] }}>{String(n)}</Text>}
+              </View>;
+            });
+          })()}
+
           {/* הרכבת והחברים שעליה */}
           {tr && (() => {
             const [x, y] = scr(tr.at);
@@ -354,6 +376,12 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
                 <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: C.deep, borderWidth: 3, borderColor: (tr as any).live ? '#1a73e8' : '#fff', alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: .3, shadowRadius: 4 }}>
                   <Ionicons name="train" size={18} color="#fff" />
                 </View>
+                {cars > 0 && (
+                  <View pointerEvents="none" style={{ flexDirection: 'row', direction: 'ltr', gap: 2, marginTop: 3, backgroundColor: '#fff', borderRadius: 6, padding: 2, shadowColor: '#000', shadowOpacity: .2, shadowRadius: 3 } as any}>
+                    <View style={{ width: 7, height: 9, borderTopLeftRadius: 5, borderRadius: 2, backgroundColor: C.deep }} />
+                    {Array.from({ length: cars }, (_, i) => i + 1).map(n => { const x = carVal(crowd, n); return <View key={n} style={{ width: 9, height: 9, borderRadius: 2, backgroundColor: x ? loadColor(x.v, C) : '#c9d1cf', opacity: x && !x.now ? .6 : 1, borderWidth: myCar === n ? 1.5 : 0, borderColor: '#2584ff' }} />; })}
+                  </View>
+                )}
                 {riders.length > 0 && (
                   <View style={[st.rowC, { marginTop: 3, backgroundColor: '#fff', borderRadius: 14, padding: 2, paddingHorizontal: 4 }]}>
                     {riders.slice(0, 4).map((m, i) => <View key={m.id} style={{ marginStart: i ? -6 : 0 }}><Avatar m={m} size={20} me={m.id === meId} /></View>)}
@@ -410,6 +438,12 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
         </Pressable>
       )}
       {(!gps && onGps) ? null : <View style={{ height: 8 }} />}
+      {cars > 0 && trip.train && (
+        <View style={{ paddingHorizontal: 16, paddingBottom: 14, paddingTop: 6, borderTopWidth: 1, borderTopColor: C.line }}>
+          <Text style={[st.label, { marginTop: 4 }]}>{`הקרונות ברכבת ${trip.train.split('@')[0]}`}</Text>
+          <CarStrip cars={cars} crowd={crowd} dest={trip.to} myCar={myCar} />
+        </View>
+      )}
       <Modal visible={full} animationType="fade" onRequestClose={() => setFull(false)}>
         {full && map(win.width, win.height, true)}
       </Modal>

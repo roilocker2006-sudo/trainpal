@@ -12,43 +12,15 @@ import { Chip, short, tap } from '../ui';
 import { useCrowd } from '../crowd';
 import { trainLen } from '../gps';
 import { useIsDemo } from '../live';
+import CarStrip from './CarStrip';
 
 /** הקרונות של רכבת מהלוח: כמה עמוס כל קרון (עכשיו, או בדרך כלל ברכבת הזו) והקרון הכי פנוי */
 function Cars({ t, group }: { t: BoardTrain; group: string }) {
-  const { st, C } = useT();
   const crowd = useCrowd(t.id, useIsDemo(group));
   const [len, setLen] = useState<number | null>(null);
   useEffect(() => { let on = true; trainLen(t.no).then(n => on && setLen(n)); return () => { on = false; }; }, [t.no]);
-  const known = Object.keys(crowd).map(Number);
-  const cars = Math.max(len ?? 0, ...known, 4);
-  const val = (n: number) => crowd[n]?.now ? { v: crowd[n].now!.load, now: true } : crowd[n]?.usual ? { v: crowd[n].usual!.load, now: false } : null;
-  const col = (v: number) => (v < 1.67 ? C.green : v < 2.34 ? C.amber : C.coral);
-  const best = Array.from({ length: cars }, (_, i) => i + 1).map(n => ({ n, x: val(n) })).filter(o => o.x).sort((a, b) => a.x!.v - b.x!.v)[0];
-  const anyNow = known.some(n => crowd[n]?.now);
-  return (
-    <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 4 }}>
-      <View style={{ direction: 'ltr' } as any}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 6 }}>
-          <Ionicons name="arrow-back" size={12} color={C.mut} /><Text style={[st.hint, { fontSize: 11 }]}>{`לכיוון ${short(t.dest)}`}</Text>
-        </View>
-        <View style={{ flexDirection: 'row', gap: 4, alignItems: 'flex-end' }}>
-          <View style={{ width: 22, height: 30, borderTopLeftRadius: 12, borderBottomLeftRadius: 4, borderTopRightRadius: 4, borderBottomRightRadius: 4, backgroundColor: C.deep }} />
-          {Array.from({ length: cars }, (_, i) => i + 1).map(n => {
-            const x = val(n);
-            return (
-              <View key={n} style={{ flex: 1, alignItems: 'center' }}>
-                <View style={{ alignSelf: 'stretch', height: 30, borderRadius: 5, backgroundColor: x ? col(x.v) : C.tile, opacity: x && !x.now ? .55 : 1, borderWidth: best?.n === n ? 2 : 0, borderColor: C.deep, alignItems: 'center', justifyContent: 'center' }}>
-                  <Text style={{ fontFamily: F.b, fontSize: 12, color: x ? '#fff' : C.mut }}>{String(n)}</Text>
-                </View>
-              </View>
-            );
-          })}
-        </View>
-      </View>
-      <Text style={[st.body, st.bold, { marginTop: 8 }]}>{best ? `הכי פנוי: קרון ${best.n}${best.x!.now ? '' : ' (בדרך כלל)'}` : 'אין עדיין דיווחים על הקרונות ברכבת הזו'}</Text>
-      <Text style={[st.hint, { fontSize: 12 }]}>{anyNow ? 'צבע מלא = דיווח מהשעה האחרונה · חיוור = בדרך כלל ברכבת הזו' : best ? 'לפי נסיעות קודמות ברכבת הזו' : 'בחרו נסיעה ועלו – הדיווח שלכם יעזור לבאים אחריכם'}{len ? ` · ${len} קרונות` : ''}</Text>
-    </View>
-  );
+  const cars = Math.max(len ?? 0, ...Object.keys(crowd).map(Number), 4);
+  return <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 4 }}><CarStrip cars={cars} crowd={crowd} dest={t.dest} len={len} /></View>;
 }
 
 type Props = { visible: boolean; station: string; onClose: () => void; onPick: (t: Trip) => void; group?: string };
