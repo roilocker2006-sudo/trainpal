@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { setVoice, speak } from '../voice';
 import { Animated, Easing, Modal, Pressable, ScrollView, Share, View } from 'react-native';
 import { Text } from '../T';
+import Scene, { SKY, skyNow } from './Scene';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '../Icon';
 import { Saved } from '../store';
@@ -123,7 +124,7 @@ export default function MainScreen({ s, onChange, onReset }: { s: Saved; onChang
   const header = (
     <>
       {/* כותרת וכרטיס נסיעה */}
-        <LinearGradient colors={['#0c1f22', '#0f2b2a']} style={[st.header, tab !== 'train' && { paddingBottom: 16 }]}>
+        <LinearGradient colors={SKY[skyNow()]} style={[st.header, tab !== 'train' && { paddingBottom: 16 }]}>
           <View style={st.between}>
             <View style={st.glass}>
               <Pulse on={connected} />
@@ -134,6 +135,7 @@ export default function MainScreen({ s, onChange, onReset }: { s: Saved; onChang
               <Ionicons name="share-outline" size={18} color="#fff" />
             </Pressable>
           </View>
+          <Scene />
   
           {tab === 'train' ? (
             <View style={st.ticket}>
@@ -167,7 +169,7 @@ export default function MainScreen({ s, onChange, onReset }: { s: Saved; onChang
                       <Ionicons name="train" size={12} color="#fff" />
                     </View>
                   </View>
-                  <Text style={[st.hint, { textAlign: 'center', marginTop: 12, color: prog.state === 'arrived' ? C.coral : C.teal, fontFamily: F.m }]}>
+                  <Text style={[st.hint, { alignSelf: 'center', textAlign: 'center', marginTop: 12, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, overflow: 'hidden', backgroundColor: prog.state === 'arrived' || getOff ? C.mineBg : C.tealSoft, color: prog.state === 'arrived' || getOff ? C.coral : C.teal, fontFamily: F.b }]}>
                     {prog.state === 'before' ? (prog.mins > 60 ? `יוצאת בעוד ${Math.floor(prog.mins / 60)} ש׳ ${prog.mins % 60} דק׳` : prog.mins > 0 ? `יוצאת בעוד ${prog.mins} דק׳` : 'יוצאת עכשיו!')
                       : getOff ? `🔔 יורדים בתחנה הבאה – ${short(s.trip.to)}!`
                       : prog.state === 'riding' ? `התחנה הבאה: ${short(prog.next.name)} · ${fmt(prog.next.min + delay)} · עוד ${prog.left} דק׳ ליעד`
@@ -189,8 +191,8 @@ export default function MainScreen({ s, onChange, onReset }: { s: Saved; onChang
               )}
               <View>
                 <View style={st.perf} />
-                <View style={[st.notch, { left: -29, top: 3 }]} />
-                <View style={[st.notch, { right: -29, top: 3 }]} />
+                <View style={[st.notch, { left: -29, top: 3, backgroundColor: SKY[skyNow()][1] }]} />
+                <View style={[st.notch, { right: -29, top: 3, backgroundColor: SKY[skyNow()][1] }]} />
               </View>
               <View style={st.between}>
                 <Text style={st.meta}>הקרון שלך: <Text style={{ fontFamily: F.x, color: C.coral, fontSize: 16 }}>{s.last ? 'האחרון' : s.car || 'עוד לא עלית'}</Text>{s.floor ? (s.floor === 2 ? ' · עליונה' : ' · תחתונה') : ''}</Text>
@@ -230,12 +232,12 @@ export default function MainScreen({ s, onChange, onReset }: { s: Saved; onChang
         {([['train', 'הרכבת', 'train'], ['chat', 'צ׳אט', 'chatbubbles'], ['me', 'פרופיל', 'person-circle']] as [Tab, string, IconName][]).map(([k, label, icon]) => {
           const on = tab === k;
           return (
-            <Pressable key={k} onPress={() => { tap(); setTab(k); }} style={[st.tab, on && { backgroundColor: '#fff' }]} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={tr(label)}>
+            <Pressable key={k} onPress={() => { tap(); setTab(k); }} style={[st.tab, on && { backgroundColor: C.coral }]} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={tr(label)}>
               <View>
-                <Ionicons name={(on ? icon : `${icon}-outline`) as IconName} size={21} color={on ? C.deep : 'rgba(255,255,255,.7)'} />
-                {k === 'chat' && unread > 0 && <View style={[st.badge, { top: -6, right: -10, borderWidth: 2, borderColor: on ? '#fff' : C.deep }]}><Text style={st.badgeText}>{unread}</Text></View>}
+                <Ionicons name={(on ? icon : `${icon}-outline`) as IconName} size={21} color={on ? '#fff' : 'rgba(255,255,255,.7)'} />
+                {k === 'chat' && unread > 0 && <View style={[st.badge, { top: -6, right: -10, borderWidth: 2, borderColor: on ? C.coral : C.deep }]}><Text style={st.badgeText}>{unread}</Text></View>}
               </View>
-              {on && <Text style={[st.tabText, { color: C.deep, fontFamily: F.b }]}>{label}</Text>}
+              {on && <Text style={[st.tabText, { color: '#fff', fontFamily: F.b }]}>{label}</Text>}
             </Pressable>
           );
         })}
