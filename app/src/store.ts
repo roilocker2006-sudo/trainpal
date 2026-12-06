@@ -6,7 +6,7 @@ export type Saved = {
   id: string; name: string; color: string; group: string; trip: Trip;
   car: number; note: string; load: number; floor: Floor; need: Need; cars: number;
   favorites: Trip[]; notify: boolean;
-  emoji: string; seat: boolean; approx?: boolean; meet?: number; meetTs?: number; boarded?: string; seatId?: string; double?: boolean; last?: boolean; gps?: boolean; asked?: string; v?: number; dl?: number; dlTs?: number; tags?: string[]; nudged?: string; voice?: boolean; history?: Past[];
+  emoji: string; seat: boolean; approx?: boolean; meet?: number; meetTs?: number; boarded?: string; seatId?: string; double?: boolean; last?: boolean; gps?: boolean; asked?: string; v?: number; dl?: number; dlTs?: number; tags?: string[]; nudged?: string; voice?: boolean; lt?: number; verified?: string; refreshed?: number; history?: Past[];
   joinedAt: number; // מתי התחלתי את הנסיעה הנוכחית
   stats: Stats;
 };

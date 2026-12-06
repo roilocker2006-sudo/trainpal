@@ -8,7 +8,7 @@ import { Member } from '../useGroup';
 import { F, ROW, SIDE_START, useT } from '../theme';
 import { Avatar, PopIn, carLoad, loads, short, tap } from '../ui';
 import { SEAT_RE } from './Car';
-import { CarCrowd, Crowd, bestLoad, carTags, crowdText, tagInfo } from '../crowd';
+import { CONF_TEXT, CarCrowd, Crowd, bestLoad, carTags, confOf, crowdText, tagInfo } from '../crowd';
 
 const DECK_ROWS: Record<string, number> = { U: 12, L: 10, S: 16 };
 const ROWS = 9; // שורות מושבים שמצוירות בכל קרון (מוקטן)
@@ -140,6 +140,7 @@ function CarRow({ n, W, H, people, crowd, mine, meId, focus, pos, onPress }: { n
               </View>
             )}
             {best && best.src !== 'friends' && <Text style={[st.hint, { fontSize: 11 }]}>{crowdText(crowd)}</Text>}
+            {best && best.src !== 'friends' && !!confOf(0, crowd) && <Text style={[st.hint, { fontSize: 11, fontFamily: F.m, color: confOf(0, crowd) === 'high' ? C.green : confOf(0, crowd) === 'mid' ? C.amber : C.mut }]}>{CONF_TEXT[confOf(0, crowd)!]}</Text>}
             {carTags(people, crowd).length > 0 && (
               <View style={[st.rowC, { gap: 4, flexWrap: 'wrap' }]}>
                 {carTags(people, crowd).slice(0, 3).map(t => (

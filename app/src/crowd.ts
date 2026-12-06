@@ -21,7 +21,12 @@ export function useCrowd(train: string | undefined, demo: boolean): Crowd {
     let on = true;
     const load = async () => {
       try {
-        const { data, error } = await supabase!.rpc('car_loads', { p_train: train });
+        // החישוב המדויק (3.3); אם עוד לא עודכן בשרת – החישוב הישן
+        const d = +train.split('@')[1];
+        const day = d ? new Date(Math.floor(d / 10000), Math.floor(d / 100) % 100 - 1, d % 100).getDay() : new Date().getDay();
+        let res = await supabase!.rpc('car_loads2', { p_train: train, p_weekend: day === 5 || day === 6 });
+        if (res.error) res = await supabase!.rpc('car_loads', { p_train: train });
+        const { data, error } = res;
         if (error || !on) return;
         const out: Crowd = {};
         for (const r of (data as Row[]) ?? []) {
@@ -58,6 +63,16 @@ export function bestLoad(friends: number, c?: CarCrowd): { v: number; src: 'frie
   if (c?.usual) return { v: c.usual.load, src: 'usual' };
   return null;
 }
+
+/** כמה אפשר לסמוך על העומס של קרון: חברים או 3+ נוסעים עכשיו = גבוהה; נוסע 1–2 עכשיו או הרבה היסטוריה = בינונית; מעט היסטוריה = נמוכה */
+export type Conf = 'high' | 'mid' | 'low';
+export function confOf(friends: number, c?: CarCrowd): Conf | null {
+  if (friends || (c?.now && c.now.n >= 3)) return 'high';
+  if (c?.now || (c?.usual && c.usual.n >= 6)) return 'mid';
+  if (c?.usual) return 'low';
+  return null;
+}
+export const CONF_TEXT: Record<Conf, string> = { high: 'ודאות גבוהה', mid: 'ודאות בינונית', low: 'ודאות נמוכה' };
 
 export function crowdText(c?: CarCrowd): string {
   if (c?.now) return `${c.now.n} ${c.now.n === 1 ? 'נוסע דיווח' : 'נוסעים דיווחו'} ${c.now.ago < 2 ? 'עכשיו' : `לפני ${c.now.ago} דק'`}`;

@@ -20,6 +20,7 @@ export type Member = Trip & {
   meet?: number; meetTs?: number; // קרון מפגש שהציע/ה לקבוצה
   dl?: number; dlTs?: number; // איחור הרכבת בדקות, לפי ה-GPS של מי שעליה, ומתי נמדד
   tags?: string[]; // תגיות לקרון שלי: שקט, קר, שקע...
+  lt?: number; // מתי דיווחתי (או אישרתי שוב) את העומס
 };
 export type Poke = { id: string; from: string; to: string; name: string; color: string; emoji: string; kind: PokeKind; ts: number };
 export type PokeKind = 'wave' | 'come' | 'save' | 'where';
@@ -144,6 +145,7 @@ export function useGroup(groupCode: string | null, me: Member | null) {
 
   // כל שינוי שלי נשלח לכולם
   const lastLoad = useRef('');
+  const tokFor = useRef({ k: '', t: '' });
   useEffect(() => {
     if (!me) return;
     if (mode.current === 'demo') { apply({ ...prev.current }); return; }
@@ -152,13 +154,18 @@ export function useGroup(groupCode: string | null, me: Member | null) {
     chan.current?.track(me);
     // שמירת דיווח עומס (לא חוסם; אם הטבלה לא קיימת פשוט מתעלמים)
     const tags = me.tags ?? [];
-    const k = `${tripKey(me)}|${me.car}|${me.load}|${tags.join(',')}`;
+    const k = `${tripKey(me)}|${me.car}|${me.load}|${tags.join(',')}|${me.lt ?? ''}`;
     if ((me.load > 0 || tags.length > 0) && me.car > 0 && k !== lastLoad.current) {
       lastLoad.current = k;
       const row: Record<string, unknown> = { from_station: me.from, to_station: me.to, dep_time: me.time, car: me.car, load: me.load };
       // עם מספר הרכבת (לעומס מכל הנוסעים); אם העמודה עוד לא נוספה בשרת – בלי
-      supabase!.from('load_reports').insert(me.train ? { ...row, train: me.train, ...(tags.length ? { tags } : {}) } : row)
-        .then(({ error }) => { if (error && me.train) supabase!.from('load_reports').insert(row).then(() => {}, () => {}); }, () => {});
+      // מזהה אקראי לנסיעה הזו בלבד – כדי שכל נוסע ייספר פעם אחת בכל קרון (מתחלף בכל נסיעה, לא קשור אליך)
+      const tk = tripKey(me);
+      if (tokFor.current.k !== tk) tokFor.current = { k: tk, t: Math.random().toString(36).slice(2, 12) };
+      const full = me.train ? { ...row, train: me.train, ...(tags.length ? { tags } : {}), tok: tokFor.current.t } : row;
+      const tries = me.train ? [full, { ...row, train: me.train, ...(tags.length ? { tags } : {}) }, row] : [row];
+      const go = (i: number) => { supabase!.from('load_reports').insert(tries[i]).then(({ error }) => { if (error && i + 1 < tries.length) go(i + 1); }, () => {}); };
+      go(0);
     }
   }, [me, apply]);
 

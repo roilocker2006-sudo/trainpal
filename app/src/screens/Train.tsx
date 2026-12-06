@@ -15,8 +15,8 @@ import { fmt, progress, toMin, trainStops, ymd } from '../timetable';
 import NextTrip from './NextTrip';
 import Board from './Board';
 import SideTrain from './SideTrain';
-import { TAGS, bestLoad, carTags, tagInfo, useCrowd } from '../crowd';
-import { askLocation } from '../gps';
+import { CONF_TEXT, TAGS, bestLoad, carTags, confOf, tagInfo, useCrowd } from '../crowd';
+import { askLocation, savePoint } from '../gps';
 import { framed } from '../live';
 import { F, TA, useT } from '../theme';
 import { InstallHint } from '../ui';
@@ -90,11 +90,14 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
   const pick: Pick = (() => {
     if (meet && meetBy && meetBy.id !== s.id) return { car: meet, why: `${meetBy.name} מזמין/ה אתכם לשם`, sure: true };
     if (friendCars[0]) { const who = byCar(friendCars[0].n).filter(m => m.id !== s.id).map(m => m.name).slice(0, 3); return { car: friendCars[0].n, why: `${who.join(', ')} ${who.length > 1 ? 'כבר שם' : 'כבר שם'}`, sure: true }; }
-    const opts = Object.entries(crowd).map(([k, c]) => ({ n: +k, c, score: c.now ? c.now.load : c.usual ? c.usual.load + 0.3 : 9 })).filter(x => x.score < 9).sort((a, b) => a.score - b.score);
+    // הכי פנוי; בשוויון – מה שיותר בטוח בו
+    const rank: Record<string, number> = { high: 0, mid: 1, low: 2 };
+    const opts = Object.entries(crowd).map(([k, c]) => ({ n: +k, c, conf: confOf(0, c), score: c.now ? c.now.load : c.usual ? c.usual.load + 0.3 : 9 }))
+      .filter(x => x.score < 9 && x.conf).sort((a, b) => a.score - b.score || rank[a.conf!] - rank[b.conf!]);
     const b = opts[0];
-    if (!b) return null;
-    if (b.c.now) return { car: b.n, why: `הכי פנוי עכשיו · ${b.c.now.n} ${b.c.now.n === 1 ? 'נוסע דיווח' : 'נוסעים דיווחו'}`, sure: b.c.now.n >= 2 };
-    return { car: b.n, why: 'בדרך כלל הכי פנוי ברכבת הזו', sure: false };
+    if (!b) return isDemo || !s.trip.train ? null : { car: cars, why: 'אין עדיין דיווחים על הרכבת הזו · טיפ: לרוב הקרונות בקצוות פחות עמוסים, כי רוב הנוסעים עולים ליד המדרגות', sure: false };
+    if (b.c.now) return { car: b.n, why: `הכי פנוי עכשיו · ${b.c.now.n} ${b.c.now.n === 1 ? 'נוסע דיווח' : 'נוסעים דיווחו'} · ${CONF_TEXT[b.conf!]}`, sure: b.conf === 'high' };
+    return { car: b.n, why: `בדרך כלל הכי פנוי ברכבת הזו · ${CONF_TEXT[b.conf!]}`, sure: false };
   })();
   const pickBest = pick ? bestLoad(carLoad(byCar(pick.car)), crowd[pick.car]) : null;
   const pickLoad = pickBest ? `${pickBest.src === 'usual' ? 'בד"כ ' : ''}${L.find(l => l.v === pickBest.v)?.label}` : undefined;
@@ -105,6 +108,14 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
   const needNudge = inCar && !s.load && !(s.tags?.length) && s.nudged !== tk;
   useEffect(() => { setNudgeOn(false); if (!needNudge) return; const t = setTimeout(() => setNudgeOn(true), isDemo ? 8000 : 60000); return () => clearTimeout(t); }, [needNudge, s.car]);
   const nudge = needNudge && nudgeOn;
+  // עומס משתנה לאורך הדרך: 15 דק' אחרי הדיווח – לשאול שוב (לחיצה אחת שולחת דיווח טרי)
+  const [loadAt, setLoadAt] = useState(() => s.lt ?? Date.now());
+  useEffect(() => { setLoadAt(s.lt ?? Date.now()); }, [s.load, s.lt, s.car]);
+  const [, setTick] = useState(0);
+  useEffect(() => { const t = setInterval(() => setTick(x => x + 1), 30000); return () => clearInterval(t); }, []);
+  const askAgain = inCar && s.load > 0 && !nudge && Date.now() - Math.max(loadAt, s.refreshed ?? 0) > (isDemo ? 20000 : 15 * 60000);
+  // בדיקה שאני באמת בקרון שסימנתי: כמה קרונות לפניי (פעם אחת בנסיעה, אחרי הדיווח)
+  const askVerify = inCar && !s.last && cars >= 2 && s.verified !== tk && !nudge && !askAgain && (s.load > 0 || s.nudged === tk);
   // הנסיעה נגמרה: רכבת של יום קודם, או 20 דקות אחרי ההגעה (בלי לעלות לקרון)
   const tripOver = (() => {
     if (!s.trip.train) return false;
@@ -139,12 +150,65 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
             <Text style={[st.hint, { marginTop: 2 }]}>לחיצה אחת – וכל מי שבדרך לרכבת הזו יודע לאן לעלות</Text>
             <View style={[st.row, { gap: 8, marginTop: 12 }]}>
               {L.map(l => (
-                <Pressable key={l.v} onPress={() => { tap(); onChange({ ...s, load: l.v, nudged: tk }); }} style={({ pressed }) => [st.seg, { borderColor: l.color }, pressed && { opacity: .8 }]}>
+                <Pressable key={l.v} onPress={() => { tap(); onChange({ ...s, load: l.v, nudged: tk, lt: Date.now() }); }} style={({ pressed }) => [st.seg, { borderColor: l.color }, pressed && { opacity: .8 }]}>
                   <Ionicons name={l.icon} size={18} color={l.color} />
                   <Text style={st.segText}>{l.label}</Text>
                 </Pressable>
               ))}
             </View>
+          </View>
+        </PopIn>
+      )}
+
+      {/* עדיין אותו עומס? */}
+      {askAgain && !tripOver && (
+        <PopIn>
+          <View style={[st.card, { borderWidth: 2, borderColor: C.teal }]}>
+            <View style={st.between}>
+              <Text style={[st.h3, { flex: 1 }]}>{s.last ? 'עדיין ככה בקרון האחרון?' : `עדיין ככה בקרון ${s.car}?`}</Text>
+              <Pressable hitSlop={10} onPress={() => { tap(); onChange({ ...s, refreshed: Date.now() }); }} accessibilityLabel="לא עכשיו"><Ionicons name="close" size={20} color={C.mut} /></Pressable>
+            </View>
+            <Text style={[st.hint, { marginTop: 2 }]}>הרכבת מתמלאת ומתרוקנת בדרך. דיווח טרי עוזר לכל מי שעולה בתחנות הבאות</Text>
+            <View style={[st.row, { gap: 8, marginTop: 12 }]}>
+              {L.map(l => (
+                <Pressable key={l.v} onPress={() => { tap(); onChange({ ...s, load: l.v, lt: Date.now() }); }} style={({ pressed }) => [st.seg, { borderColor: l.color }, s.load === l.v && { backgroundColor: C.tile, borderWidth: 2.5 }, pressed && { opacity: .8 }]}>
+                  <Ionicons name={l.icon} size={18} color={l.color} />
+                  <Text style={st.segText}>{l.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        </PopIn>
+      )}
+
+      {/* לוודא שאני בקרון הנכון */}
+      {askVerify && !tripOver && (
+        <PopIn>
+          <View style={[st.card, { borderWidth: 2, borderColor: C.teal }]}>
+            <View style={st.between}>
+              <Text style={[st.h3, { flex: 1 }]}>{`לוודא שאתם בקרון ${s.car}`}</Text>
+              <Pressable hitSlop={10} onPress={() => { tap(); onChange({ ...s, verified: tk }); }} accessibilityLabel="לא עכשיו"><Ionicons name="close" size={20} color={C.mut} /></Pressable>
+            </View>
+            <Text style={[st.hint, { marginTop: 2 }]}>כמה קרונות נוסעים יש לפניכם, עד ראש הרכבת בכיוון הנסיעה? (בלי הקטר)</Text>
+            <View style={[st.row, { gap: 8, marginTop: 12, flexWrap: 'wrap' }]}>
+              {Array.from({ length: Math.min(Math.max(cars, s.car) + 1, 10) }, (_, k) => k).map(k => (
+                <Pressable key={k} onPress={() => {
+                  tap();
+                  const n = k + 1;
+                  if (n === s.car) onChange({ ...s, verified: tk, approx: false });
+                  else {
+                    try { const d = JSON.parse(localStorage.getItem('karon-dep') || 'null'); if (d && d.tk === tk) savePoint(d.from, d.next, { offset: d.offset, car: n }, d.acc); } catch {}
+                    onChange({ ...s, verified: tk, car: n, approx: false, load: 0, seatId: '', tags: [], nudged: '' });
+                  }
+                }} style={({ pressed }) => [st.chip, { minWidth: 46, justifyContent: 'center' }, k === s.car - 1 && st.chipOn, pressed && { opacity: .8 }]}>
+                  <Text style={[st.chipText, k === s.car - 1 && { color: '#fff' }]}>{k === 0 ? '0 – אני בראש' : String(k)}</Text>
+                </Pressable>
+              ))}
+              <Pressable onPress={() => { tap(); onChange({ ...s, verified: tk }); }} style={({ pressed }) => [st.chip, pressed && { opacity: .8 }]}>
+                <Text style={st.chipText}>לא יודע/ת</Text>
+              </Pressable>
+            </View>
+            <Text style={[st.hint, { marginTop: 10, fontSize: 12 }]}>התשובה מתקנת את מספר הקרון שלכם, וכשהמיקום פועל – גם מלמדת את האפליקציה איפה כל קרון עוצר</Text>
           </View>
         </PopIn>
       )}

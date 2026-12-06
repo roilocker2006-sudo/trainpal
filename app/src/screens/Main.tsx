@@ -26,7 +26,7 @@ const pubTrip = ({ then: _t, ...t }: Saved['trip']) => t; // ההחלפה נשא
 export default function MainScreen({ s, onChange, onReset }: { s: Saved; onChange: (s: Saved) => void; onReset: () => void }) {
   const { st, C } = useT();
   const me: Member = useMemo(() => ({
-    id: s.id, name: s.name, color: s.color, car: s.car, note: s.note, load: s.load, floor: s.floor, need: s.need, cars: s.cars, emoji: s.emoji, seat: s.seat, approx: s.approx, meet: s.meet, meetTs: s.meetTs, seatId: s.seatId, last: s.last, dl: s.dl, dlTs: s.dlTs, tags: s.tags, ...pubTrip(s.trip),
+    id: s.id, name: s.name, color: s.color, car: s.car, note: s.note, load: s.load, floor: s.floor, need: s.need, cars: s.cars, emoji: s.emoji, seat: s.seat, approx: s.approx, meet: s.meet, meetTs: s.meetTs, seatId: s.seatId, last: s.last, dl: s.dl, dlTs: s.dlTs, tags: s.tags, lt: s.lt, ...pubTrip(s.trip),
   }), [s]);
   const { members, feed, messages, connected, send, poke, sendPoke, clearPoke } = useGroup(s.group, me);
   const [focus, setFocus] = useState<number | null>(null);
@@ -61,6 +61,8 @@ export default function MainScreen({ s, onChange, onReset }: { s: Saved; onChang
   });
   const confirmBoard = (car: number, last = false) => {
     if (depart && !last) savePoint(s.trip.from, nextStation, { offset: depart.offset, car }, depart.acc);
+    // לזכור את נקודת היציאה: אם בבדיקה יתברר שזה קרון אחר – נלמד את הנכון
+    if (depart && !last) { try { localStorage.setItem('karon-dep', JSON.stringify({ tk, from: s.trip.from, next: nextStation, offset: depart.offset, acc: depart.acc })); } catch {} }
     onChange({ ...s, car, last, boarded: tk, approx: false, seatId: s.car === car && !last ? s.seatId : '' });
     setDepart(null);
   };
