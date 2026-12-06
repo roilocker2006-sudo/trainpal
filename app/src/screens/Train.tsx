@@ -16,7 +16,7 @@ import NextTrip from './NextTrip';
 import Board from './Board';
 import SideTrain from './SideTrain';
 import { CONF_TEXT, TAGS, bestLoad, carTags, confOf, tagInfo, useCrowd } from '../crowd';
-import { askLocation, savePoint, useMyPos } from '../gps';
+import { askLocation, useMyPos } from '../gps';
 import { usePlatform } from '../platform';
 import PlatformCard from './PlatformCard';
 import { framed } from '../live';
@@ -31,7 +31,6 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
   const isDemo = useIsDemo(s.group);
   const L = loads(C);
   const [note, setNote] = useState(s.note);
-  const [help, setHelp] = useState(false);
   const [openCar, setOpenCar] = useState<number | null>(null);
   const [counting, setCounting] = useState(false);
   const [boardAt, setBoardAt] = useState<string | null>(null);
@@ -69,7 +68,6 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
   const tk = tripKey(s.trip);
   const board = (car: number | null, last = false) => onChange({ ...s, boarded: tk, ...(car ? { car, last, cars: last ? car : s.cars, approx: false, seatId: '' } : {}) });
   const untilDep = minutesUntil(s.trip.time);
-  const askBoard = !counting && !s.gps && !inCar && s.boarded !== tk && s.asked !== tk && untilDep !== null && untilDep <= 2 && untilDep >= -3;
   // קרון המפגש – ההצעה האחרונה בקבוצה
   const meetBy = onMyTrain.filter(m => m.meet).sort((a, b) => (b.meetTs ?? 0) - (a.meetTs ?? 0))[0];
   const meet = meetBy?.meet === 99 ? cars : meetBy?.meet ?? 0;
@@ -125,8 +123,6 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
   const [, setTick] = useState(0);
   useEffect(() => { const t = setInterval(() => setTick(x => x + 1), 30000); return () => clearInterval(t); }, []);
   const askAgain = inCar && s.load > 0 && !nudge && Date.now() - Math.max(loadAt, s.refreshed ?? 0) > (isDemo ? 20000 : 15 * 60000);
-  // בדיקה שאני באמת בקרון שסימנתי: כמה קרונות לפניי (פעם אחת בנסיעה, אחרי הדיווח)
-  const askVerify = inCar && !s.last && cars >= 2 && s.verified !== tk && !nudge && !askAgain && (s.load > 0 || s.nudged === tk);
   // הנסיעה נגמרה: רכבת של יום קודם, או 20 דקות אחרי ההגעה (בלי לעלות לקרון)
   const tripOver = (() => {
     if (!s.trip.train) return false;
@@ -188,38 +184,6 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
                 </Pressable>
               ))}
             </View>
-          </View>
-        </PopIn>
-      )}
-
-      {/* לוודא שאני בקרון הנכון */}
-      {askVerify && !tripOver && (
-        <PopIn>
-          <View style={[st.card, { borderWidth: 2, borderColor: C.teal }]}>
-            <View style={st.between}>
-              <Text style={[st.h3, { flex: 1 }]}>{`לוודא שאתם בקרון ${s.car}`}</Text>
-              <Pressable hitSlop={10} onPress={() => { tap(); onChange({ ...s, verified: tk }); }} accessibilityLabel="לא עכשיו"><Ionicons name="close" size={20} color={C.mut} /></Pressable>
-            </View>
-            <Text style={[st.hint, { marginTop: 2 }]}>כמה קרונות נוסעים יש לפניכם, עד ראש הרכבת בכיוון הנסיעה? (בלי הקטר)</Text>
-            <View style={[st.row, { gap: 8, marginTop: 12, flexWrap: 'wrap' }]}>
-              {Array.from({ length: Math.min(Math.max(cars, s.car) + 1, 10) }, (_, k) => k).map(k => (
-                <Pressable key={k} onPress={() => {
-                  tap();
-                  const n = k + 1;
-                  if (n === s.car) onChange({ ...s, verified: tk, approx: false });
-                  else {
-                    try { const d = JSON.parse(localStorage.getItem('karon-dep') || 'null'); if (d && d.tk === tk) savePoint(d.from, d.next, { offset: d.offset, car: n }, d.acc); } catch {}
-                    onChange({ ...s, verified: tk, car: n, approx: false, load: 0, seatId: '', tags: [], nudged: '' });
-                  }
-                }} style={({ pressed }) => [st.chip, { minWidth: 46, justifyContent: 'center' }, k === s.car - 1 && st.chipOn, pressed && { opacity: .8 }]}>
-                  <Text style={[st.chipText, k === s.car - 1 && { color: '#fff' }]}>{k === 0 ? '0 – אני בראש' : String(k)}</Text>
-                </Pressable>
-              ))}
-              <Pressable onPress={() => { tap(); onChange({ ...s, verified: tk }); }} style={({ pressed }) => [st.chip, pressed && { opacity: .8 }]}>
-                <Text style={st.chipText}>לא יודע/ת</Text>
-              </Pressable>
-            </View>
-            <Text style={[st.hint, { marginTop: 10, fontSize: 12 }]}>התשובה מתקנת את מספר הקרון שלכם, וכשהמיקום פועל – גם מלמדת את האפליקציה איפה כל קרון עוצר</Text>
           </View>
         </PopIn>
       )}
@@ -395,84 +359,6 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
         <TrainMap cars={cars} unknown={unknown} myCar={myCar} meId={s.id} focus={focus} to={s.trip.to} byCar={byCar} crowd={crowd} where={n => where(n, cars)}
           onOpen={n => setOpenCar(n)} onCount={() => setCounting(true)} />
         <View style={{ height: 16 }} />
-
-        {/* לא יודעים מה מספר הקרון? */}
-        <View style={[st.empty, { marginTop: 0, marginBottom: 14, borderStyle: 'solid', borderColor: help ? C.teal : C.line, flexDirection: 'column', alignItems: 'stretch', gap: 0 }]}>
-          <Pressable onPress={() => { tap(); setHelp(!help); }} style={[st.rowC, { gap: 10 }]} accessibilityRole="button">
-            <Ionicons name="help-circle" size={22} color={C.teal} />
-            <View style={{ flex: 1 }}>
-              <Text style={[st.body, st.bold]}>לא יודעים באיזה קרון אתם?</Text>
-              <Text style={st.hint}>{help ? 'בחרו מה שנכון, והמספר ייקבע לבד' : (inCar ? `עכשיו: ${s.last ? 'הקרון האחרון' : `קרון ${s.car} · ${where(s.car, cars)}`}` : 'עוד לא עליתם – כשתעלו, בחרו כאן או לחצו על הקרון')}</Text>
-            </View>
-            <Ionicons name={help ? 'chevron-up' : 'chevron-down'} size={18} color={C.mut} />
-          </Pressable>
-          {help && (
-            <View style={{ marginTop: 14, gap: 14 }}>
-              <Pressable onPress={() => { tap(); setCounting(true); }} style={[st.rowC, { gap: 12, padding: 14, borderRadius: 14, backgroundColor: C.teal }]}>
-                <Text style={{ fontSize: 22 }}>🚆</Text>
-                <View style={{ flex: 1 }}>
-                  <Text style={[st.body, st.bold, { color: '#fff' }]}>לספור קרונות כשהרכבת נכנסת</Text>
-                  <Text style={[st.hint, { color: 'rgba(255,255,255,.85)' }]}>הכי מדויק: לוחצים בכל רווח בין קרונות שעובר לידכם</Text>
-                </View>
-              </Pressable>
-              <View>
-                <Text style={[st.label, { marginTop: 0 }]}>מה אתם רואים מסביב?</Text>
-                <View style={{ gap: 8 }}>
-                  {([
-                    [1, false, 'play-forward', 'הקרון הראשון', 'יש תא נהג בקצה, ואתם בצד שנוסע קדימה'],
-                    [Math.ceil(cars / 2), true, 'swap-horizontal', 'יש קרונות משני הצדדים', 'לא בקצה – נסמן "בערך באמצע"'],
-                    [-1, false, 'play-back', 'הקרון האחרון', 'יש תא נהג בקצה, ואתם בצד האחורי. לא צריך לדעת כמה קרונות יש'],
-                  ] as [number, boolean, keyof typeof Ionicons.glyphMap, string, string][]).map(([n, ap, icon, label, sub]) => {
-                    const on = n === -1 ? !!s.last : !s.last && s.car === n && !!s.approx === ap;
-                    return (
-                      <Pressable key={label} onPress={() => (n === -1 ? pickLast() : pickCar(n, ap))} style={[st.rowC, { gap: 12, padding: 12, borderRadius: 14, borderWidth: 1.5, borderColor: on ? C.deep : C.line, backgroundColor: on ? C.deep : C.card }]}>
-                        <Ionicons name={icon} size={20} color={on ? '#fff' : C.teal} />
-                        <View style={{ flex: 1 }}>
-                          <Text style={[st.body, st.bold, on && { color: '#fff' }]}>{label}</Text>
-                          <Text style={[st.hint, on && { color: 'rgba(255,255,255,.8)' }]}>{sub}</Text>
-                        </View>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-                <Pressable onPress={() => { tap(); onChange({ ...s, approx: !s.approx }); }} style={[st.rowC, { gap: 10, marginTop: 10 }]}>
-                  <Ionicons name={s.approx ? 'checkbox' : 'square-outline'} size={22} color={s.approx ? C.teal : C.mut} />
-                  <Text style={[st.body, { flex: 1 }]}>לא בטוח/ה במספר – החברים יראו "בערך קרון {s.car}"</Text>
-                </Pressable>
-              </View>
-
-              {onMyTrain.some(m => m.id !== s.id) && (
-                <View>
-                  <Text style={[st.label, { marginTop: 0 }]}>או: אני באותו קרון כמו…</Text>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[st.row, { gap: 8 }]}>
-                    {onMyTrain.filter(m => m.id !== s.id).map(m => (
-                      <Pressable key={m.id} onPress={() => (m.last ? pickLast() : pickCar(m.car))} style={[st.chip, st.rowC, { gap: 6 }, myCar === carOf(m) && { borderColor: C.teal, backgroundColor: C.tealSoft }]}>
-                        <Avatar m={m} size={24} />
-                        <Text style={st.chipText}>{m.name}</Text>
-                      </Pressable>
-                    ))}
-                  </ScrollView>
-                </View>
-              )}
-
-              <View>
-                <Text style={[st.label, { marginTop: 0 }]}>הולכים בתוך הרכבת? לחצו בכל מעבר קרון</Text>
-                <View style={[st.row, { gap: 8 }]}>
-                  <Pressable disabled={myCar <= 1} onPress={() => pickCar(myCar - 1)} style={[st.seg, { minHeight: 48 }, myCar <= 1 && { opacity: .4 }]}>
-                    <Ionicons name="arrow-forward" size={16} color={C.teal} />
-                    <Text style={[st.segText, { fontSize: 14 }]}>עברתי קדימה</Text>
-                  </Pressable>
-                  <Pressable disabled={!unknown && myCar >= cars} onPress={() => pickCar(myCar + 1)} style={[st.seg, { minHeight: 48 }, !unknown && myCar >= cars && { opacity: .4 }]}>
-                    <Ionicons name="arrow-back" size={16} color={C.teal} />
-                    <Text style={[st.segText, { fontSize: 14 }]}>עברתי אחורה</Text>
-                  </Pressable>
-                </View>
-              </View>
-
-              <Text style={st.hint}>💡 איך יודעים מה קדימה? בתחנה: הצד שאליו הרכבת תיסע. בנסיעה: הנוף בחלון זז אחורה.</Text>
-            </View>
-          )}
-        </View>
 
         {inCar && calm && calm.n !== myCar && (
           <Pressable onPress={() => (inCar ? pickCar(calm.n) : (tap(), setOpenCar(calm.n)))} style={[st.empty, { marginTop: 0, marginBottom: 14, borderStyle: 'solid', borderColor: C.green }]}>
@@ -651,25 +537,6 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
         </View>
       </Modal>
       <CountCars visible={counting} onClose={() => setCounting(false)} onDone={(car, last) => { setCounting(false); board(car, last); }} />
-      <Modal visible={askBoard} transparent animationType="fade" onRequestClose={() => onChange({ ...s, asked: tk })}>
-        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.5)', justifyContent: 'flex-end' }}>
-          <View style={[st.card, { borderBottomLeftRadius: 0, borderBottomRightRadius: 0, paddingBottom: 36, marginTop: 0, gap: 10 }]}>
-            <Text style={[st.h1, { textAlign: 'center' }]}>הרכבת מגיעה! 🚆</Text>
-            <Text style={[st.body, { textAlign: 'center', marginBottom: 4 }]}>איך תדעו לאיזה קרון עליתם?</Text>
-            <Pressable onPress={() => { tap(); setCounting(true); }} style={[st.rowC, { gap: 12, padding: 14, borderRadius: 14, backgroundColor: C.teal }]}>
-              <Text style={{ fontSize: 22 }}>👆</Text>
-              <Text style={[st.body, st.bold, { color: '#fff', flex: 1 }]}>לספור קרונות כשהיא נכנסת</Text>
-            </Pressable>
-            {([[1, 'עמדתי בקצה הקדמי – קרון 1'], [-1, 'עמדתי בקצה האחורי – הקרון האחרון']] as [number, string][]).map(([n, l]) => (
-              <Pressable key={l} onPress={() => { tap(); if (n === -1) { onChange({ ...s, boarded: tk, last: true, car: cars, approx: false, seatId: '' }); } else board(n); }} style={[st.empty, { borderStyle: 'solid', marginTop: 0 }]}>
-                <Ionicons name="checkmark-circle-outline" size={20} color={C.teal} />
-                <Text style={[st.body, { flex: 1 }]}>{l}</Text>
-              </Pressable>
-            ))}
-            <Pressable onPress={() => onChange({ ...s, asked: tk })} style={{ padding: 10, alignItems: 'center' }}><Text style={[st.body, { color: C.mut }]}>{s.gps ? 'אחר כך – אזהה כשהרכבת יוצאת' : 'אחר כך'}</Text></Pressable>
-          </View>
-        </View>
-      </Modal>
     </ScrollView>
   );
 }
