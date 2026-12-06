@@ -1,18 +1,18 @@
 // התחנה מלמעלה: תמונת לוויין (לא חיה – צולמה לפני חודשים), ועליה הרכבת בדיוק במקום שבו היא עוצרת,
 // קרון אחרי קרון (לפי מה שהאפליקציה למדה מנוסעים קודמים), הנקודה שלי, ואיפה עומדים הממתינים.
 // מכאן יודעים מול איזה קרון אני עומד – בלי לשאול שאלות.
-import { useEffect, useMemo, useState } from 'react';
-import { Image, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Image, Pressable, View } from 'react-native';
 import { Text } from '../T';
 import { Ionicons } from '../Icon';
-import { CAR_LEN, MyPos, Point, alongTrack, learnedPoints, suggestCar } from '../gps';
+import { CAR_LEN, MyPos, Point, alongTrack, learnedPoints, saveAnchor, savePoint, saveTrainLen } from '../gps';
 import { stationCoord } from '../timetable';
 import { useTrack } from '../track';
 import { usePlatforms } from '../platforms';
 import { Platform as Plat } from '../platform';
 import { SAT } from './LiveMap';
 import { F, useT } from '../theme';
-import { short } from '../ui';
+import { short, tap } from '../ui';
 import { framed } from '../live';
 
 const TILE = 256, H = 230;
@@ -21,14 +21,30 @@ const proj = (lat: number, lon: number, Z: number): [number, number] => {
   return [((lon + 180) / 360) * s, (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * s];
 };
 
-type Props = { from: string; next: string; cars: number; me: MyPos | null; plat?: Plat; untilDep: number | null; gps: boolean; onGps?: () => void; myCar: number };
+type Props = { from: string; next: string; cars: number; me: MyPos | null; plat?: Plat; untilDep: number | null; gps: boolean; onGps?: () => void; myCar: number; trainNo?: string; onCars?: (n: number) => void };
 
-export default function StationSat({ from, next, cars, me, plat, untilDep, gps, onGps, myCar }: Props) {
+export default function StationSat({ from, next, cars, me: raw, plat, untilDep, gps, onGps, myCar, trainNo, onCars }: Props) {
   const { st, C } = useT();
   const [w, setW] = useState(0);
   const [pts, setPts] = useState<Point[]>([]);
   const [bad, setBad] = useState(0);
-  useEffect(() => { let on = true; learnedPoints(from, next).then(p => on && setPts(p)); return () => { on = false; }; }, [from, next]);
+  const [rev, setRev] = useState(0);
+  useEffect(() => { let on = true; learnedPoints(from, next).then(p => on && setPts(p)); return () => { on = false; }; }, [from, next, rev]);
+  // GPS נקי יותר: ממוצע של המדידות מ-15 השניות האחרונות כשעומדים במקום (משוקלל לפי הדיוק של כל מדידה)
+  const buf = useRef<MyPos[]>([]);
+  const me = useMemo(() => {
+    if (!raw || raw.stale) { buf.current = []; return null; }
+    const k = Math.cos((raw.lat * Math.PI) / 180) * 111320;
+    const d = (x: MyPos) => Math.hypot((x.lat - raw.lat) * 110540, (x.lon - raw.lon) * k);
+    const b = [...buf.current.filter(x => x.t !== raw.t), raw].filter(x => raw.t - x.t < 15000 && d(x) < Math.max(12, raw.acc));
+    buf.current = b;
+    let W = 0, la = 0, lo = 0;
+    for (const x of b) { const wt = 1 / Math.max(3, x.acc) ** 2; W += wt; la += x.lat * wt; lo += x.lon * wt; }
+    const acc = Math.max(3, Math.min(...b.map(x => x.acc)) / Math.sqrt(b.length));
+    return { ...raw, lat: la / W, lon: lo / W, acc, n: b.length };
+  }, [raw?.t, raw?.lat, raw?.lon, raw?.stale]);
+  const [mapMsg, setMapMsg] = useState('');
+  const [mapOpen, setMapOpen] = useState(false);
   const seg = useTrack([from, next])[0];
   const plats = usePlatforms(from);
 
@@ -71,10 +87,37 @@ export default function StationSat({ from, next, cars, me, plat, untilDep, gps, 
     : pf ? (pf.max - pf.min > len + 10 ? pf.max - 8 : pf.max) : len / 2;
   const src: 'learned' | 'platform' | 'guess' = learned ? 'learned' : pf ? 'platform' : 'guess';
   const near = myOff !== null && Math.abs(myOff) < 450 && !!geo && geo.side(me!.lat, me!.lon) < 80;
-  const mine = near && learned ? suggestCar(pts, myOff!, me!.acc) : null;
   const inTrain = near && myOff! <= front + 15 && myOff! >= front - cars * CAR_LEN - 15; // עומדים לאורך הרכבת (ולא הרחק מעבר לקצה)
-  const rough = inTrain && !(learned && mine) ? Math.min(cars, Math.max(1, Math.floor((front - myOff!) / CAR_LEN) + 1)) : null;
-  const facing = (inTrain ? mine?.cars[0] : null) ?? rough;
+  // מול איזה קרון. קרוב לגבול בין שני קרונות (פחות מהדיוק של ה-GPS) – אומרים את שניהם
+  const facingList = (() => {
+    if (!inTrain) return [] as number[];
+    const real = Math.min(cars - 1e-6, Math.max(0, (front - myOff!) / CAR_LEN));
+    const c = Math.floor(real) + 1, frac = real - Math.floor(real);
+    const nb = frac < .5 ? c - 1 : c + 1;
+    const two = Math.min(frac, 1 - frac) * CAR_LEN < me!.acc && nb >= 1 && nb <= cars;
+    return two ? [Math.min(c, nb), Math.max(c, nb)] : [c];
+  })();
+  const facing = facingList.length === 1 ? facingList[0] : null;
+  const sure = src === 'learned' && !!me && me.acc <= 8 && facingList.length === 1;
+  // מיפוי ידני: עומדים ליד קרון 1 (או הקרון האחרון) כשהרכבת בתחנה, ולוחצים
+  const mapHere = async (kind: 'first' | 'last') => {
+    tap();
+    if (!me || myOff === null) return;
+    if (me.acc > 15) { setMapMsg(`מחכים למיקום מדויק יותר (כרגע ±${Math.round(me.acc)} מ׳). עמדו במקום כמה שניות`); return; }
+    if (kind === 'first') {
+      await saveAnchor(from, next, myOff + CAR_LEN / 2);
+      savePoint(from, next, { offset: myOff, car: 1 }, me.acc);
+      setMapMsg('נשמר! מעכשיו האפליקציה יודעת איפה קרון 1 עוצר בתחנה הזו');
+    } else {
+      const n = Math.round((front - myOff) / CAR_LEN + 0.5);
+      if (n < 2 || n > 16) { setMapMsg('זה לא נראה כמו הקרון האחרון – עמדו ליד הקרון האחרון ונסו שוב'); return; }
+      if (trainNo) await saveTrainLen(trainNo, n);
+      if (src === 'learned') savePoint(from, next, { offset: myOff, car: n }, me.acc);
+      onCars?.(n);
+      setMapMsg(`נשמר! ברכבת הזו ${n} קרונות`);
+    }
+    setRev(r => r + 1);
+  };
 
   if (!geo) return null;
   // המרכז: אמצע הרכבת, ואם אני על הרציף – באמצע בינה לביני. זום שמכניס את שניהם
@@ -121,7 +164,7 @@ export default function StationSat({ from, next, cars, me, plat, untilDep, gps, 
         {/* הקרונות – ראש הרכבת בכיוון הנסיעה */}
         {w > 0 && Array.from({ length: cars }, (_, i) => i + 1).map(n => {
           const p = geo.at(front - (n - 0.5) * CAR_LEN), [x, y] = px(p.lat, p.lon);
-          const on = n === facing || n === myCar;
+          const on = facingList.includes(n) || n === myCar;
           return (
             <View key={n} style={{ position: 'absolute', left: x - carLen / 2 + 1, top: y - Math.max(10, Math.min(16, 3.2 / mpp)) / 2, width: carLen - 2, height: Math.max(10, Math.min(16, 3.2 / mpp)), borderRadius: 3, backgroundColor: on ? C.coral : here ? '#f4f7f6' : 'rgba(244,247,246,.72)', borderWidth: 1, borderColor: on ? '#fff' : '#0c1f22', alignItems: 'center', justifyContent: 'center', transform: [{ rotate: `${ang}deg` }] }}>
               <Text style={{ fontFamily: F.b, fontSize: 9, lineHeight: 11, color: on ? '#fff' : '#0c1f22', transform: [{ rotate: `${-ang}deg` }] }}>{String(n)}</Text>
@@ -146,12 +189,15 @@ export default function StationSat({ from, next, cars, me, plat, untilDep, gps, 
         <Text style={{ position: 'absolute', right: 6, bottom: 4, fontSize: 9, color: 'rgba(255,255,255,.8)', fontFamily: F.r }}>{SAT.credit}</Text>
       </View>
 
-      {facing ? (
+      {facingList.length > 0 && (
         <View style={[st.rowC, { gap: 10, marginTop: 12 }]}>
           <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: '#2584ff', borderWidth: 2, borderColor: '#fff' }} />
-          <Text style={[st.body, st.bold, { flex: 1 }]}>{mine?.sure ? `אתם עומדים מול קרון ${facing}` : `נראה שאתם עומדים מול קרון ${facing}`}</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={[st.body, st.bold]}>{facing ? (sure ? `אתם עומדים מול קרון ${facing}` : `נראה שאתם עומדים מול קרון ${facing}`) : `אתם בין קרון ${facingList[0]} לקרון ${facingList[1]}`}</Text>
+            <Text style={[st.hint, { fontSize: 12 }]}>{`דיוק המיקום: ±${Math.round(me!.acc)} מ׳`}</Text>
+          </View>
         </View>
-      ) : null}
+      )}
       <Text style={[st.hint, { marginTop: 6 }]}>
         {!gps ? 'הפעילו מיקום כדי לראות איפה אתם עומדים ומול איזה קרון'
           : !near ? 'כשתגיעו לרציף, תופיע כאן הנקודה הכחולה שלכם מול הקרונות'
@@ -161,6 +207,30 @@ export default function StationSat({ from, next, cars, me, plat, untilDep, gps, 
           : 'עוד אין מספיק נסיעות מהתחנה הזו, אז מקום העצירה משוער. כל נסיעה משפרת את הדיוק'}
       </Text>
       {!gps && onGps && <Text onPress={onGps} style={[st.hint, { marginTop: 8, color: C.teal, fontFamily: F.m }]}>הפעלת מיקום</Text>}
+      {near && !framed && (
+        <View style={{ marginTop: 12, borderTopWidth: 1, borderTopColor: C.line, paddingTop: 10 }}>
+          <Pressable onPress={() => { tap(); setMapOpen(!mapOpen); }} style={[st.rowC, { gap: 8 }]} accessibilityRole="button">
+            <Ionicons name="flag" size={18} color={C.teal} />
+            <Text style={[st.body, st.bold, { flex: 1, color: C.teal }]}>מיפוי התחנה – לדיוק מקסימלי</Text>
+            <Ionicons name={mapOpen ? 'chevron-up' : 'chevron-down'} size={18} color={C.mut} />
+          </Pressable>
+          {mapOpen && (
+            <View style={{ marginTop: 8, gap: 8 }}>
+              <Text style={st.hint}>כשהרכבת עומדת בתחנה: עמדו ליד קרון 1 (הראשון אחרי הקטר, בכיוון הנסיעה) ולחצו. פעם אחת לכל תחנה וכיוון – ומאז הזיהוי כאן מדויק</Text>
+              <Pressable onPress={() => mapHere('first')} style={({ pressed }) => [st.rowC, { gap: 10, padding: 12, borderRadius: 14, backgroundColor: C.teal }, pressed && { opacity: .85 }]}>
+                <Ionicons name="locate" size={20} color="#fff" />
+                <Text style={[st.body, st.bold, { color: '#fff', flex: 1 }]}>אני עומד/ת ליד קרון 1</Text>
+              </Pressable>
+              <Pressable onPress={() => mapHere('last')} style={({ pressed }) => [st.rowC, { gap: 10, padding: 12, borderRadius: 14, backgroundColor: C.tealSoft }, pressed && { opacity: .85 }]}>
+                <Ionicons name="resize" size={20} color={C.teal} />
+                <Text style={[st.body, st.bold, { color: C.teal, flex: 1 }]}>אני עומד/ת ליד הקרון האחרון</Text>
+              </Pressable>
+              <Text style={[st.hint, { fontSize: 12 }]}>הקרון האחרון מלמד כמה קרונות יש ברכבת הזו</Text>
+              {!!mapMsg && <Text style={[st.body, { color: C.teal, fontFamily: F.m }]}>{mapMsg}</Text>}
+            </View>
+          )}
+        </View>
+      )}
       <Text style={[st.hint, { marginTop: 6, fontSize: 11 }]}>תמונת הלוויין אינה חיה (צולמה לפני חודשים). הרכבת והנקודה שלכם מצוירות עליה בזמן אמת</Text>
     </View>
   );

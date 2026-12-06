@@ -182,8 +182,26 @@ async function localPoints(from: string, next: string): Promise<Point[]> {
   try { const all = JSON.parse((await AsyncStorage.getItem(LKEY)) || '{}'); return all[pkey(from, next)] || []; } catch { return []; }
 }
 
+// מיפוי ידני של תחנה ("אני עומד ליד קרון 1"): נקודה מדויקת ששווה כמה דיווחים רגילים
+const AKEY = 'karon-anchors';
+export async function saveAnchor(from: string, next: string, front: number) {
+  try { const all = JSON.parse((await AsyncStorage.getItem(AKEY)) || '{}'); all[pkey(from, next)] = Math.round(front); await AsyncStorage.setItem(AKEY, JSON.stringify(all)); } catch {}
+}
+export async function anchorOf(from: string, next: string): Promise<number | null> {
+  try { const v = JSON.parse((await AsyncStorage.getItem(AKEY)) || '{}')[pkey(from, next)]; return typeof v === 'number' ? v : null; } catch { return null; }
+}
+// אורך הרכבת לפי מספר הרכבת (נלמד במיפוי של הקרון האחרון)
+const LENKEY = 'karon-trainlen';
+export async function saveTrainLen(train: string, n: number) {
+  try { const all = JSON.parse((await AsyncStorage.getItem(LENKEY)) || '{}'); all[train] = n; await AsyncStorage.setItem(LENKEY, JSON.stringify(all)); } catch {}
+}
+export async function trainLen(train: string): Promise<number | null> {
+  try { const v = JSON.parse((await AsyncStorage.getItem(LENKEY)) || '{}')[train]; return typeof v === 'number' ? v : null; } catch { return null; }
+}
+
 export async function learnedPoints(from: string, next: string): Promise<Point[]> {
-  const local = await localPoints(from, next);
+  const anc = await anchorOf(from, next);
+  const local = [...(await localPoints(from, next)), ...(anc === null ? [] : Array(4).fill({ offset: anc - CAR_LEN / 2, car: 1 }))];
   if (!supabase) return local;
   try {
     const { data } = await supabase.from('stop_points').select('offset_m, car').eq('station', from).eq('next_station', next).order('created_at', { ascending: false }).limit(60);

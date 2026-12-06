@@ -16,7 +16,7 @@ import NextTrip from './NextTrip';
 import Board from './Board';
 import SideTrain from './SideTrain';
 import { CONF_TEXT, TAGS, bestLoad, carTags, confOf, tagInfo, useCrowd } from '../crowd';
-import { askLocation, savePoint, useMyPos } from '../gps';
+import { askLocation, savePoint, trainLen, useMyPos } from '../gps';
 import { usePlatform } from '../platform';
 import PlatformCard from './PlatformCard';
 import StationSat from './StationSat';
@@ -68,6 +68,9 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
   const newTrip = (t: Trip) => onChange({ ...s, trip: t, car: 0, last: false, seatId: '', boarded: '', asked: '', load: 0, tags: [], meet: 0, meetTs: Date.now(), joinedAt: Date.now() });
   const double = s.double !== false;
   const tk = tripKey(s.trip);
+  // אורך הרכבת שנלמד במיפוי – לפי מספר הרכבת
+  const trainNo = s.trip.train?.split('@')[0];
+  useEffect(() => { if (!trainNo) return; let on = true; trainLen(trainNo).then(n => { if (on && n && n !== s.cars) onChange({ ...s, cars: n }); }); return () => { on = false; }; }, [trainNo]);
   const board = (car: number | null, last = false) => onChange({ ...s, boarded: tk, ...(car ? { car, last, cars: last ? car : s.cars, approx: false, seatId: '' } : {}) });
   const untilDep = minutesUntil(s.trip.time);
   // קרון המפגש – ההצעה האחרונה בקבוצה
@@ -262,7 +265,7 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
       )}
 
       {waiting && !tripOver && (
-        <StationSat from={s.trip.from} next={nextSt} cars={cars} me={myPos} plat={plat} untilDep={untilDep} gps={!!s.gps} myCar={myCar}
+        <StationSat from={s.trip.from} next={nextSt} cars={cars} me={myPos} plat={plat} untilDep={untilDep} gps={!!s.gps} myCar={myCar} trainNo={s.trip.train?.split('@')[0]} onCars={n => onChange({ ...s, cars: n })}
           onGps={framed ? undefined : async () => { if (await askLocation()) onChange({ ...s, gps: true }); }} />
       )}
       {waiting && !tripOver && plat.total >= (isDemo ? 1 : 2) && (
