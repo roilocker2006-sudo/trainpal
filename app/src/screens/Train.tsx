@@ -16,9 +16,10 @@ import NextTrip from './NextTrip';
 import Board from './Board';
 import SideTrain from './SideTrain';
 import { CONF_TEXT, TAGS, bestLoad, carTags, confOf, tagInfo, useCrowd } from '../crowd';
-import { askLocation, useMyPos } from '../gps';
+import { askLocation, savePoint, useMyPos } from '../gps';
 import { usePlatform } from '../platform';
 import PlatformCard from './PlatformCard';
+import StationSat from './StationSat';
 import { framed } from '../live';
 import { F, TA, useT } from '../theme';
 import { InstallHint } from '../ui';
@@ -61,7 +62,8 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
   const guard = (n: number, last: boolean, go: () => void) => (inCar ? go() : setConfirm({ n, last, go }));
   const pickCar = (n: number, approx = false) => guard(n, false, () => pickCar0(n, approx));
   const pickLast = () => guard(cars, true, pickLast0);
-  const pickCar0 = (n: number, approx = false) => { tap(); onChange({ ...s, car: n, last: false, approx, load: myCar === n ? s.load : 0, seatId: myCar === n ? s.seatId : '', tags: myCar === n ? s.tags : [] }); };
+  const learnFix = (n: number) => { try { const d = JSON.parse(localStorage.getItem('karon-dep') || 'null'); if (d && d.tk === tk && d.auto && n !== s.car && Date.now() - d.at < 30 * 60000) { savePoint(d.from, d.next, { offset: d.offset, car: n }, d.acc); localStorage.setItem('karon-dep', JSON.stringify({ ...d, auto: false })); } } catch {} };
+  const pickCar0 = (n: number, approx = false) => { learnFix(n); tap(); onChange({ ...s, car: n, last: false, approx, load: myCar === n ? s.load : 0, seatId: myCar === n ? s.seatId : '', tags: myCar === n ? s.tags : [] }); };
   const pickLast0 = () => { tap(); onChange({ ...s, last: true, car: cars, approx: false, load: myCar === cars ? s.load : 0, seatId: myCar === cars ? s.seatId : '', tags: myCar === cars ? s.tags : [] }); };
   const newTrip = (t: Trip) => onChange({ ...s, trip: t, car: 0, last: false, seatId: '', boarded: '', asked: '', load: 0, tags: [], meet: 0, meetTs: Date.now(), joinedAt: Date.now() });
   const double = s.double !== false;
@@ -259,6 +261,10 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
           onBoard={n => pickCar0(n)} onGps={framed ? undefined : async () => { if (await askLocation()) onChange({ ...s, gps: true }); }} />
       )}
 
+      {waiting && !tripOver && (
+        <StationSat from={s.trip.from} next={nextSt} cars={cars} me={myPos} plat={plat} untilDep={untilDep} gps={!!s.gps} myCar={myCar}
+          onGps={framed ? undefined : async () => { if (await askLocation()) onChange({ ...s, gps: true }); }} />
+      )}
       {waiting && !tripOver && plat.total >= (isDemo ? 1 : 2) && (
         <PlatformCard p={plat} cars={cars} dir={s.trip.to} gps={!!s.gps} onGps={framed ? undefined : async () => { if (await askLocation()) onChange({ ...s, gps: true }); }} />
       )}

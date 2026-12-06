@@ -53,12 +53,26 @@ export default function MainScreen({ s, onChange, onReset }: { s: Saved; onChang
     from: s.trip.from, next: nextStation, key: tk,
     onDepart: async d => {
       const pts = await learnedPoints(s.trip.from, nextStation);
-      setDepart({ ...d, suggest: suggestCar(pts, d.offset, d.acc) });
+      const sug = suggestCar(pts, d.offset, d.acc);
       buzz();
-      notify('עליתם לרכבת 🚆', 'באיזה קרון אתם? לחיצה אחת לאישור');
+      if (sug) {
+        // זיהוי אוטומטי – בלי לשאול. אם זה לא נכון, לחיצה על הקרון הנכון מתקנת ומלמדת
+        const car = sug.cars[0];
+        if (sug.sure) savePoint(s.trip.from, nextStation, { offset: d.offset, car }, d.acc);
+        try { localStorage.setItem('karon-dep', JSON.stringify({ tk, from: s.trip.from, next: nextStation, offset: d.offset, acc: d.acc, auto: !sug.sure, at: Date.now() })); } catch {}
+        onChange({ ...s, car, last: false, boarded: tk, approx: !sug.sure, seatId: s.car === car ? s.seatId : '' });
+        setAuto(car); setTab('train');
+        notify('עליתם לרכבת 🚆', `זיהינו שאתם בקרון ${car}`);
+        speak(`עליתם לרכבת. אתם בקרון ${car}`);
+        return;
+      }
+      setDepart({ ...d, suggest: null });
+      notify('עליתם לרכבת 🚆', 'פעם ראשונה בתחנה הזו – לחיצה אחת על הקרון מלמדת את האפליקציה');
       speak('עליתם לרכבת! באיזה קרון אתם?');
     },
   });
+  const [auto, setAuto] = useState(0);
+  useEffect(() => { if (!auto) return; const t = setTimeout(() => setAuto(0), 9000); return () => clearTimeout(t); }, [auto]);
   const confirmBoard = (car: number, last = false) => {
     if (depart && !last) savePoint(s.trip.from, nextStation, { offset: depart.offset, car }, depart.acc);
     // לזכור את נקודת היציאה: אם בבדיקה יתברר שזה קרון אחר – נלמד את הנכון
@@ -246,6 +260,15 @@ export default function MainScreen({ s, onChange, onReset }: { s: Saved; onChang
       </View>
 
       <PokeOverlay poke={poke} onDone={clearPoke} />
+      {!!auto && (
+        <View pointerEvents="none" style={{ position: 'absolute', bottom: 108, left: 16, right: 16, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#0c1f22', borderRadius: 18, paddingHorizontal: 16, paddingVertical: 12, shadowColor: '#000', shadowOpacity: .25, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 8 }}>
+          <Text style={{ fontSize: 20 }}>📍</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontFamily: F.b, fontSize: 15, color: '#fff' }}>{`זיהינו: אתם בקרון ${auto}`}</Text>
+            <Text style={{ fontFamily: F.r, fontSize: 12, color: 'rgba(255,255,255,.75)' }}>לא נכון? לחצו על הקרון שלכם בציור</Text>
+          </View>
+        </View>
+      )}
 
       <Modal visible={!!depart} transparent animationType="slide" onRequestClose={() => setDepart(null)}>
         {depart && <DepartSheet train={s.trip.train?.split('@')[0]} suggest={depart.suggest} friends={Object.values(members).filter(m => m.id !== s.id && tripKey(m) === tk)}
@@ -295,6 +318,7 @@ function DepartSheet({ train, suggest, friends, maxCar, onPick, onLater }: { tra
       <View style={[st.card, { borderBottomLeftRadius: 0, borderBottomRightRadius: 0, paddingBottom: 36, marginTop: 0 }]}>
         <Text style={[st.h1, { textAlign: 'center' }]}>עליתם לרכבת{train ? ` ${train}` : ''}! 🚆</Text>
         <Text style={[st.body, { textAlign: 'center', marginTop: 4 }]}>באיזה קרון אתם?</Text>
+        {!suggest && <Text style={[st.hint, { textAlign: 'center', marginTop: 4 }]}>פעם ראשונה שעולים כאן עם בקרון. לחיצה אחת מלמדת את האפליקציה, ומהפעם הבאה הקרון יזוהה לבד</Text>}
 
         {suggest && (
           <View style={{ marginTop: 16 }}>

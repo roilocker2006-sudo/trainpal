@@ -29,7 +29,7 @@ const PROVIDERS: { url: (z: number, x: number, y: number) => string; credit: str
 ];
 let provider = 0; // משותף לכל המפות באפליקציה
 // מצב לווין: תמונות אוויר (לא חיות – צולמו לפני חודשים/שנים), ומעליהן שמות מקומות
-const SAT = MAPTILER_KEY
+export const SAT = MAPTILER_KEY
   ? { url: (z: number, x: number, y: number) => `https://api.maptiler.com/maps/satellite/256/${z}/${x}/${y}.jpg?key=${MAPTILER_KEY}`, credit: '© MapTiler © Maxar' }
   : { url: (z: number, x: number, y: number) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`, credit: '© Esri, Maxar, Earthstar Geographics' };
 const SAT_LABELS = (z: number, x: number, y: number) => `https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/${z}/${y}/${x}`;
