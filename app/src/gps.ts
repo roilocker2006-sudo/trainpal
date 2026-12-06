@@ -184,19 +184,28 @@ async function localPoints(from: string, next: string): Promise<Point[]> {
 
 // מיפוי ידני של תחנה ("אני עומד ליד קרון 1"): נקודה מדויקת ששווה כמה דיווחים רגילים
 const AKEY = 'karon-anchors';
-export async function saveAnchor(from: string, next: string, front: number) {
+export async function saveAnchor(from: string, next: string, front: number, acc: number) {
   try { const all = JSON.parse((await AsyncStorage.getItem(AKEY)) || '{}'); all[pkey(from, next)] = Math.round(front); await AsyncStorage.setItem(AKEY, JSON.stringify(all)); } catch {}
+  // משותף לכולם – בלי שם ובלי קואורדינטות
+  supabase?.from('station_anchors').insert({ station: from, next_station: next, front: Math.round(front), acc: Math.round(acc) }).then(() => {}, () => {});
 }
+/** המיפוי שלי (אם יש), אחרת החציון של המיפויים של כולם */
 export async function anchorOf(from: string, next: string): Promise<number | null> {
-  try { const v = JSON.parse((await AsyncStorage.getItem(AKEY)) || '{}')[pkey(from, next)]; return typeof v === 'number' ? v : null; } catch { return null; }
+  try { const v = JSON.parse((await AsyncStorage.getItem(AKEY)) || '{}')[pkey(from, next)]; if (typeof v === 'number') return v; } catch {}
+  if (!supabase) return null;
+  try { const { data } = await supabase.rpc('station_anchor', { p_station: from, p_next: next }); const r = (data as { front: number }[] | null)?.[0]; return r && Number.isFinite(r.front) ? r.front : null; } catch { return null; }
 }
 // אורך הרכבת לפי מספר הרכבת (נלמד במיפוי של הקרון האחרון)
 const LENKEY = 'karon-trainlen';
 export async function saveTrainLen(train: string, n: number) {
   try { const all = JSON.parse((await AsyncStorage.getItem(LENKEY)) || '{}'); all[train] = n; await AsyncStorage.setItem(LENKEY, JSON.stringify(all)); } catch {}
+  supabase?.from('train_lengths').insert({ train, cars: n }).then(() => {}, () => {});
 }
+/** כמה קרונות ברכבת: מה שמדדתי, אחרת מה שרוב המשתמשים מדדו */
 export async function trainLen(train: string): Promise<number | null> {
-  try { const v = JSON.parse((await AsyncStorage.getItem(LENKEY)) || '{}')[train]; return typeof v === 'number' ? v : null; } catch { return null; }
+  try { const v = JSON.parse((await AsyncStorage.getItem(LENKEY)) || '{}')[train]; if (typeof v === 'number') return v; } catch {}
+  if (!supabase) return null;
+  try { const { data } = await supabase.rpc('train_len', { p_train: train }); const n = Number(data); return n >= 2 && n <= 16 ? n : null; } catch { return null; }
 }
 
 export async function learnedPoints(from: string, next: string): Promise<Point[]> {

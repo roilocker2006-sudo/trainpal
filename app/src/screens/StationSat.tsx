@@ -105,9 +105,9 @@ export default function StationSat({ from, next, cars, me: raw, plat, untilDep, 
     if (!me || myOff === null) return;
     if (me.acc > 15) { setMapMsg(`מחכים למיקום מדויק יותר (כרגע ±${Math.round(me.acc)} מ׳). עמדו במקום כמה שניות`); return; }
     if (kind === 'first') {
-      await saveAnchor(from, next, myOff + CAR_LEN / 2);
+      await saveAnchor(from, next, myOff + CAR_LEN / 2, me.acc);
       savePoint(from, next, { offset: myOff, car: 1 }, me.acc);
-      setMapMsg('נשמר! מעכשיו האפליקציה יודעת איפה קרון 1 עוצר בתחנה הזו');
+      setMapMsg('נשמר! מעכשיו האפליקציה יודעת איפה קרון 1 עוצר בתחנה הזו – אצלכם ואצל כל הנוסעים');
     } else {
       const n = Math.round((front - myOff) / CAR_LEN + 0.5);
       if (n < 2 || n > 16) { setMapMsg('זה לא נראה כמו הקרון האחרון – עמדו ליד הקרון האחרון ונסו שוב'); return; }

@@ -41,13 +41,17 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
 
   const all = Object.values(members);
   const onMyTrain = all.filter(m => tripKey(m) === tripKey(s.trip));
-  // אורך הרכבת: מה שמישהו בקבוצה יודע, אחרת לומדים מהקרון הכי רחוק שדווח
+  // אורך הרכבת שנלמד במיפוי – לפי מספר הרכבת
+  const trainNo = s.trip.train?.split('@')[0];
+  const [mapped, setMapped] = useState<number | null>(null);
+  useEffect(() => { setMapped(null); if (!trainNo) return; let on = true; trainLen(trainNo).then(n => on && setMapped(n)); return () => { on = false; }; }, [trainNo]);
+  // אורך הרכבת: קודם מה שנמדד במיפוי (שלי או של כולם). אחרת – מה שמישהו בקבוצה יודע, או הקרון הכי רחוק שדווח
   const known = Math.max(0, ...onMyTrain.map(m => m.cars || 0));
   const maxCar = Math.max(1, ...onMyTrain.filter(m => !m.last).map(m => m.car));
   const inCar = !!s.last || s.car > 0; // עד שעולים לקרון – לא מופיעים באף קרון
   const anyLast = onMyTrain.some(m => m.last);
-  const unknown = !known;
-  const cars = known ? Math.max(known, maxCar) : Math.max(4, maxCar + (anyLast ? 1 : 0));
+  const unknown = !known && !mapped;
+  const cars = mapped ? Math.max(mapped, maxCar) : known ? Math.max(known, maxCar) : Math.max(4, maxCar + (anyLast ? 1 : 0));
   const carOf = (m: Member) => (m.last ? cars : m.car);
   const myCar = s.last ? cars : s.car;
   const others = all.filter(m => m.id !== s.id && tripKey(m) !== tripKey(s.trip));
@@ -68,9 +72,6 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
   const newTrip = (t: Trip) => onChange({ ...s, trip: t, car: 0, last: false, seatId: '', boarded: '', asked: '', load: 0, tags: [], meet: 0, meetTs: Date.now(), joinedAt: Date.now() });
   const double = s.double !== false;
   const tk = tripKey(s.trip);
-  // אורך הרכבת שנלמד במיפוי – לפי מספר הרכבת
-  const trainNo = s.trip.train?.split('@')[0];
-  useEffect(() => { if (!trainNo) return; let on = true; trainLen(trainNo).then(n => { if (on && n && n !== s.cars) onChange({ ...s, cars: n }); }); return () => { on = false; }; }, [trainNo]);
   const board = (car: number | null, last = false) => onChange({ ...s, boarded: tk, ...(car ? { car, last, cars: last ? car : s.cars, approx: false, seatId: '' } : {}) });
   const untilDep = minutesUntil(s.trip.time);
   // קרון המפגש – ההצעה האחרונה בקבוצה
@@ -265,7 +266,7 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
       )}
 
       {waiting && !tripOver && (
-        <StationSat from={s.trip.from} next={nextSt} cars={cars} me={myPos} plat={plat} untilDep={untilDep} gps={!!s.gps} myCar={myCar} trainNo={s.trip.train?.split('@')[0]} onCars={n => onChange({ ...s, cars: n })}
+        <StationSat from={s.trip.from} next={nextSt} cars={cars} me={myPos} plat={plat} untilDep={untilDep} gps={!!s.gps} myCar={myCar} trainNo={s.trip.train?.split('@')[0]} onCars={n => setMapped(n)}
           onGps={framed ? undefined : async () => { if (await askLocation()) onChange({ ...s, gps: true }); }} />
       )}
       {waiting && !tripOver && plat.total >= (isDemo ? 1 : 2) && (
