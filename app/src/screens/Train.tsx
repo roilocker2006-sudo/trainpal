@@ -16,7 +16,9 @@ import NextTrip from './NextTrip';
 import Board from './Board';
 import SideTrain from './SideTrain';
 import { CONF_TEXT, TAGS, bestLoad, carTags, confOf, tagInfo, useCrowd } from '../crowd';
-import { askLocation, savePoint } from '../gps';
+import { askLocation, savePoint, useMyPos } from '../gps';
+import { usePlatform } from '../platform';
+import PlatformCard from './PlatformCard';
 import { framed } from '../live';
 import { F, TA, useT } from '../theme';
 import { InstallHint } from '../ui';
@@ -86,6 +88,10 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
   const crowd = useCrowd(s.trip.train, isDemo);
   const reported = Array.from({ length: cars }, (_, i) => i + 1).map(n => ({ n, b: bestLoad(carLoad(byCar(n)), crowd[n]) })).filter(x => x.b).map(x => ({ n: x.n, l: x.b!.v, src: x.b!.src }));
   const calm = reported.length >= 2 && reported.some(x => x.l >= 2) ? reported.reduce((a, b) => (b.l < a.l ? b : a)) : null;
+  // מי מחכה על הרציף (מחצי שעה לפני היציאה ועד שהרכבת יוצאת)
+  const waiting = !inCar && untilDep !== null && untilDep <= 30 && untilDep >= -2 && !!s.trip.train;
+  const myPos = useMyPos(!!s.gps && waiting);
+  const plat = usePlatform({ on: waiting, train: s.trip.train, from: s.trip.from, next: nextSt, me: myPos, demo: isDemo, cars });
   // הבחירה לקרון לפני העלייה: חבר מזמין > איפה החברים > הכי פנוי לפי נוסעים > בדרך כלל פנוי
   const pick: Pick = (() => {
     if (meet && meetBy && meetBy.id !== s.id) return { car: meet, why: `${meetBy.name} מזמין/ה אתכם לשם`, sure: true };
@@ -95,6 +101,11 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
     const opts = Object.entries(crowd).map(([k, c]) => ({ n: +k, c, conf: confOf(0, c), score: c.now ? c.now.load : c.usual ? c.usual.load + 0.3 : 9 }))
       .filter(x => x.score < 9 && x.conf).sort((a, b) => a.score - b.score || rank[a.conf!] - rank[b.conf!]);
     const b = opts[0];
+    // אין דיווחים – אבל יודעים מול איזה קרון עומדים הממתינים: הקרון עם הכי מעט ממתינים
+    if (!b && plat.perCar && plat.total >= 3) {
+      const c = Object.entries(plat.perCar).map(([k, n]) => ({ c: +k, n })).sort((x, y) => x.n - y.n)[0];
+      return { car: c.c, why: `הכי מעט ממתינים מולו על הרציף · ${plat.total} נוסעים מחכים`, sure: false };
+    }
     if (!b) return isDemo || !s.trip.train ? null : { car: cars, why: 'אין עדיין דיווחים על הרכבת הזו · טיפ: לרוב הקרונות בקצוות פחות עמוסים, כי רוב הנוסעים עולים ליד המדרגות', sure: false };
     if (b.c.now) return { car: b.n, why: `הכי פנוי עכשיו · ${b.c.now.n} ${b.c.now.n === 1 ? 'נוסע דיווח' : 'נוסעים דיווחו'} · ${CONF_TEXT[b.conf!]}`, sure: b.conf === 'high' };
     return { car: b.n, why: `בדרך כלל הכי פנוי ברכבת הזו · ${CONF_TEXT[b.conf!]}`, sure: false };
@@ -282,6 +293,10 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
         <Journey from={s.trip.from} next={nextSt} cars={cars} pick={pick} where={n => where(n, cars)} gps={!!s.gps}
           when={whenText} delay={delay} tags={pick ? carTags(byCar(pick.car), crowd[pick.car]) : []} seat={seatText} loadLabel={pickLoad}
           onBoard={n => pickCar0(n)} onGps={framed ? undefined : async () => { if (await askLocation()) onChange({ ...s, gps: true }); }} />
+      )}
+
+      {waiting && !tripOver && plat.total >= (isDemo ? 1 : 2) && (
+        <PlatformCard p={plat} cars={cars} dir={s.trip.to} gps={!!s.gps} onGps={framed ? undefined : async () => { if (await askLocation()) onChange({ ...s, gps: true }); }} />
       )}
 
       {/* קרון מפגש – נפתח רק כשמישהו כבר ברכבת */}
@@ -496,7 +511,7 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
           {L.map(l => {
             const on = s.load === l.v;
             return (
-              <Pressable key={l.v} onPress={() => { tap(); onChange({ ...s, load: on ? 0 : l.v }); }}
+              <Pressable key={l.v} onPress={() => { tap(); onChange({ ...s, load: on ? 0 : l.v, lt: on ? s.lt : Date.now() }); }}
                 style={({ pressed }) => [st.seg, on && { backgroundColor: l.color, borderColor: l.color }, pressed && { opacity: .8 }]}>
                 <Ionicons name={l.icon} size={18} color={on ? '#fff' : l.color} />
                 <Text style={[st.segText, on && { color: '#fff' }]}>{l.label}</Text>
