@@ -8,7 +8,8 @@ import { I18nManager, Image, Modal, PanResponder, Platform, Pressable, View, use
 import { Text } from '../T';
 import { Ionicons } from '../Icon';
 import { Member, Trip } from '../useGroup';
-import { railSegments, stationCoord, trainStops, ymd } from '../timetable';
+import { railSegments, stationCoord, trainPrev, trainStops, ymd } from '../timetable';
+import { useStopLayout } from '../stopLayout';
 import { useMyPos } from '../gps';
 import { useTrack } from '../track';
 import { F, useT } from '../theme';
@@ -64,6 +65,11 @@ function along(pts: Pt[], f: number): Pt {
   return pts[pts.length - 1];
 }
 
+// תנועה מציאותית: הרכבת עומדת בכל תחנה כחצי דקה לפני היציאה, מאיצה בהתחלה ומאטה לפני התחנה הבאה
+const DW = 0.5;
+const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+const segF = (a: number, b: number, t: number) => ease((t - a) / Math.max(0.3, b - a - DW));
+const tNow = (date: number, delay = 0) => { const now = new Date(); return now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60 + (ymd(now) === date ? 0 : ymd(now) > date ? 1440 : -1440) - delay; };
 /** איפה הרכבת עכשיו לפי לוח הזמנים – בין שתי תחנות */
 function trainNow(stops: Stop[], date: number, delay = 0) {
   if (stops.length < 2) return null;
@@ -74,7 +80,7 @@ function trainNow(stops: Stop[], date: number, delay = 0) {
   const last = stops[stops.length - 1];
   if (t >= last.min) return { at: last as Pt, state: 'arrived' as const, mins: 0, next: last, seg: stops.length, f: 0 };
   const i = stops.findIndex(s => s.min > t), a = stops[i - 1], b = stops[i];
-  const f = b.min > a.min ? (t - a.min) / (b.min - a.min) : 0;
+  const f = b.min > a.min ? segF(a.min, b.min, t) : 0;
   return { at: { lat: a.lat + (b.lat - a.lat) * f, lon: a.lon + (b.lon - a.lon) * f }, state: 'riding' as const, mins: Math.ceil(b.min - t), next: b, prev: a, seg: i - 1, f };
 }
 
@@ -139,8 +145,32 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
   const dls = people.filter(m => (m.car > 0 || m.last) && m.dlTs && Date.now() - m.dlTs < 600000).map(m => m.dl ?? 0).sort((a, b) => a - b);
   const delay = dls.length ? dls[dls.length >> 1] : 0;
   const tr0 = trip.train ? trainNow(stops, +trip.train.split('@')[1], delay) : null;
+  // לפני שהרכבת מגיעה אליי: התחנות הקודמות שלה – כדי לראות אותה מתקרבת
+  const pre: Stop[] = useMemo(() => {
+    const raw = trip.train ? trainPrev(trip.train, trip.from, 2) : [];
+    return raw.map(s => { const c = stationCoord(s.name); return c ? { ...s, lat: c[0], lon: c[1] } : null; }).filter(Boolean) as Stop[];
+  }, [trip.train, trip.from]);
+  const preTrack = useTrack(pre.map(x => x.name));
+  const preSegs = useMemo(() => {
+    const s = railSegments(pre.map(x => x.name));
+    return s.map((pts, i) => preTrack[i] ?? (pts.length >= 2 ? pts.map(([lat, lon]) => ({ lat, lon })) : [pre[i], pre[i + 1]] as Pt[]));
+  }, [pre, preTrack]);
+  const tt = trip.train ? tNow(+trip.train.split('@')[1], delay) : 0;
+  const appr = (() => {
+    if (!tr0 || tr0.state !== 'before') return null;
+    if (pre.length >= 2 && tt >= pre[0].min) {
+      const i = pre.findIndex(x => x.min > tt) - 1;
+      if (i < 0) return null;
+      const a = pre[i], b = pre[i + 1], f = segF(a.min, b.min, tt), poly = preSegs[i];
+      const at = poly ? along(poly, f) : { lat: a.lat + (b.lat - a.lat) * f, lon: a.lon + (b.lon - a.lon) * f };
+      return { ...tr0, at, state: 'approach' as const, seg: i, f, poly, next: b, prev: a, parked: i === pre.length - 2 && f >= 1, near: pre[pre.length - 1].min - tt };
+    }
+    // הרכבת יוצאת מהתחנה שלי (תחנת מוצא): עומדת ברציף כמה דקות לפני
+    if (pre.length < 2 && tr0.mins <= 4) return { ...tr0, state: 'approach' as const, poly: null, parked: true, near: tr0.mins };
+    return null;
+  })();
   // מיקום הרכבת לאורך הקו (ולא בקו ישר)
-  const tr1 = tr0 && tr0.state === 'riding' && segs[tr0.seg] ? { ...tr0, at: along(segs[tr0.seg], tr0.f) } : tr0;
+  const tr1 = appr ?? (tr0 && tr0.state === 'riding' && segs[tr0.seg] ? { ...tr0, at: along(segs[tr0.seg], tr0.f), poly: segs[tr0.seg] } : tr0);
   // אני ברכבת ויש GPS טוב ליד המסילה: הנקודה שלי "נצמדת" למסילה, והרכבת מוצגת איפה שאני באמת
   const snap = me && !me.stale && riding && me.acc < 150 ? snapTo(segs, me) : null;
   const onTrack = !!snap && snap.d < Math.max(300, me!.acc * 1.5); // הקו בין תחנות ישר, המסילה האמיתית מתעקלת
@@ -195,7 +225,7 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
     const key = `${W}|${trip.from}|${trip.to}|${trip.train}`;
     if (!W || fitted.current === key) return;
     fitted.current = key;
-    fit(segs.flat());
+    fit([...(tr0?.state === 'before' ? preSegs.flat() : []), ...segs.flat()]);
   }, [W, stops]);
 
   // מעקב כמו בגוגל מפות: המפה זזה עם הנקודה הכחולה (או עם הרכבת) עד שגוררים אותה
@@ -207,6 +237,18 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
     if (!p) return;
     const q = project(p.lat, p.lon, z); setC([q[0], q[1] + 10]);
   }, [follow, meKey, trKey, z]);
+  // הרכבת מגיעה אליי (3 דקות לפני, או כבר ברציף): המפה מתקרבת לתחנה לבד ומראה את הקרונות ברציף – פעם אחת
+  const layout = useStopLayout(trip.from, stops[1]?.name ?? '', cars || 4, segs[0]);
+  const arrivedFor = useRef('');
+  useEffect(() => {
+    if (!tr || riding || tr.state !== 'approach' || touched.current || !layout) return;
+    // המפתח כולל את מקום העצירה – כשהוא נטען מהשרת אחרי רגע, המפה מתמרכזת שוב (עד שהמשתמש מזיז אותה)
+    const key = `${trip.train ?? ''}|${Math.round(layout.front / 25)}`;
+    if (!((tr as any).parked || (tr as any).near <= 3.5) || arrivedFor.current === key) return;
+    arrivedFor.current = key;
+    const m = layout.at(layout.front - ((cars || 4) * CAR_LEN) / 2), zz = 17, q = project(m.lat, m.lon, zz);
+    setFollow(null); setZ(zz); setC([q[0], q[1] + 10]);
+  }, [trKey, riding, layout?.front]);
   // כמו במוביט: ברגע שיש מיקום – המפה נפתחת סביבך (פעם אחת, אם עוד לא הזזת אותה)
   const touched = useRef(false), auto = useRef(false);
   useEffect(() => { if (me && !auto.current && !touched.current && W) { auto.current = true; setZ(14); setFollow('me'); } }, [!!me, W]);
@@ -275,10 +317,12 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
   const meR = me ? Math.min(140, Math.max(10, me.acc / ((156543.03 * Math.cos((me.lat * Math.PI) / 180)) / 2 ** z))) : 0;
   const status = (!trip.train ? `${short(trip.from)} ← ${short(trip.to)}`
     : !tr ? 'אין מידע על הרכבת היום'
+    : tr.state === 'approach' ? ((tr as any).parked ? 'הרכבת עומדת עכשיו ברציף שלך' : `הרכבת בדרך אליך · יצאה מ${short((tr as any).prev?.name ?? '')} · מגיעה בעוד ${dur(Math.max(1, Math.ceil((tr as any).near - DW)))}`)
     : tr.state === 'before' ? `יוצאת בעוד ${dur(tr.mins)}`
     : tr.state === 'arrived' ? `הרכבת הגיעה ל${short(trip.to)}`
     : `הרכבת בדרך ל${short(tr.next.name)} · עוד ${dur(tr.mins)}`)
-    + (tr && tr.state !== 'arrived' && delay >= 2 ? ` · מאחרת ${delay} דק'` : '');
+    + (tr && tr.state !== 'arrived' && delay >= 2 ? ` · מאחרת ${delay} דק'` : '')
+    + (tr && tr.state !== 'arrived' && trip.train ? ((tr as any).live ? ' · מיקום חי' : dls.length ? ' · לפי נוסעים' : ' · משוער') : '');
 
   const map = (w: number, h: number, isFull: boolean) => {
     const scr = (p: Pt) => { const q = project(p.lat, p.lon, z); return [q[0] - (c?.[0] ?? 0) + w / 2, q[1] - (c?.[1] ?? 0) + h / 2]; };
@@ -337,8 +381,8 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
           })()}
 
           {/* בזום קרוב: הקרונות עצמם על המסילה, צבועים לפי העומס */}
-          {tr && cars > 0 && z >= 16 && tr.state === 'riding' && segs[tr.seg] && (() => {
-            const sg = segs[tr.seg]!;
+          {tr && cars > 0 && z >= 16 && (tr.state === 'riding' || tr.state === 'approach') && (tr as any).poly && !(tr as any).parked && (() => {
+            const sg = (tr as any).poly as Pt[];
             let km = 0; for (let i = 1; i < sg.length; i++) km += mlen(sg[i - 1], sg[i]);
             if (km <= 0) return null;
             const df = CAR_LEN / 1000 / km;
@@ -355,9 +399,21 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
             });
           })()}
 
+          {/* הרכבת עומדת ברציף שלי: הקרונות במקום שבו הם עוצרים */}
+          {tr && cars > 0 && z >= 15 && (tr as any).parked && layout && Array.from({ length: cars }, (_, i) => i + 1).map(n => {
+            const [pa, pb] = layout.car(n), [x1, y1] = scr(pa), [x2, y2] = scr(pb);
+            const cx = (x1 + x2) / 2, cy = (y1 + y2) / 2, len = Math.hypot(x2 - x1, y2 - y1);
+            const a2 = Math.atan2(y2 - y1, (x2 - x1) * (L === 'left' ? 1 : -1)) * 180 / Math.PI;
+            const x = carVal(crowd, n);
+            return <View key={`p${n}`} pointerEvents="none" style={{ position: 'absolute', [L]: cx - len / 2 + 1, top: cy - 7, width: Math.max(4, len - 2), height: 14, borderRadius: 3, backgroundColor: x ? loadColor(x.v, C) : '#f4f7f6', borderWidth: 1.5, borderColor: myCar === n ? '#2584ff' : '#0c1f22', alignItems: 'center', justifyContent: 'center', transform: [{ rotate: `${a2}deg` }] }}>
+              {len > 16 && <Text style={{ fontFamily: F.b, fontSize: 9, lineHeight: 11, color: x ? '#fff' : '#0c1f22', transform: [{ rotate: `${-a2}deg` }] }}>{String(n)}</Text>}
+            </View>;
+          })}
+
           {/* הרכבת והחברים שעליה */}
           {tr && (() => {
-            const [x, y] = scr(tr.at);
+            // הרכבת ברציף: הסמל בראש הרכבת, צמוד לקרונות
+            const [x, y] = scr((tr as any).parked && layout && cars > 0 ? layout.at(layout.front + 14) : tr.at);
             // לאן הרכבת נוסעת: נקודה קצת קדימה על המסילה → חץ שמסתובב עם הקו
             const sg = tr.state === 'riding' ? segs[tr.seg] : null;
             let ang: number | null = null;

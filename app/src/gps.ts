@@ -3,6 +3,7 @@
 // אומר באיזו נקודה לאורך הרציף עליתם. מכל אישור של משתמש ("אני בקרון 4") האפליקציה לומדת
 // איפה כל קרון עוצר בתחנה הזו – וההצעות הולכות ומשתפרות.
 // פרטיות: לא שומרים קואורדינטות – רק מרחק במטרים מהתחנה לאורך המסילה, בלי שם.
+import { testHost } from './live';
 import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -187,7 +188,7 @@ const AKEY = 'karon-anchors';
 export async function saveAnchor(from: string, next: string, front: number, acc: number) {
   try { const all = JSON.parse((await AsyncStorage.getItem(AKEY)) || '{}'); all[pkey(from, next)] = Math.round(front); await AsyncStorage.setItem(AKEY, JSON.stringify(all)); } catch {}
   // משותף לכולם – בלי שם ובלי קואורדינטות
-  supabase?.from('station_anchors').insert({ station: from, next_station: next, front: Math.round(front), acc: Math.round(acc) }).then(() => {}, () => {});
+  if (!testHost) supabase?.from('station_anchors').insert({ station: from, next_station: next, front: Math.round(front), acc: Math.round(acc) }).then(() => {}, () => {});
 }
 /** המיפוי שלי (אם יש), אחרת החציון של המיפויים של כולם */
 export async function anchorOf(from: string, next: string): Promise<number | null> {
@@ -199,7 +200,7 @@ export async function anchorOf(from: string, next: string): Promise<number | nul
 const LENKEY = 'karon-trainlen';
 export async function saveTrainLen(train: string, n: number) {
   try { const all = JSON.parse((await AsyncStorage.getItem(LENKEY)) || '{}'); all[train] = n; await AsyncStorage.setItem(LENKEY, JSON.stringify(all)); } catch {}
-  supabase?.from('train_lengths').insert({ train, cars: n }).then(() => {}, () => {});
+  if (!testHost) supabase?.from('train_lengths').insert({ train, cars: n }).then(() => {}, () => {});
 }
 /** כמה קרונות ברכבת: מה שמדדתי, אחרת מה שרוב המשתמשים מדדו */
 export async function trainLen(train: string): Promise<number | null> {
@@ -226,7 +227,7 @@ export async function savePoint(from: string, next: string, p: Point, acc: numbe
     all[pkey(from, next)] = [{ offset: Math.round(p.offset), car: p.car }, ...(all[pkey(from, next)] || [])].slice(0, 30);
     await AsyncStorage.setItem(LKEY, JSON.stringify(all));
   } catch {}
-  supabase?.from('stop_points').insert({ station: from, next_station: next, offset_m: Math.round(p.offset), car: p.car }).then(() => {}, () => {});
+  if (!testHost) supabase?.from('stop_points').insert({ station: from, next_station: next, offset_m: Math.round(p.offset), car: p.car }).then(() => {}, () => {});
 }
 
 const median = (a: number[]) => { const b = [...a].sort((x, y) => x - y); const m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };

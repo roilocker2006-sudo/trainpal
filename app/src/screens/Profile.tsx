@@ -5,7 +5,7 @@ import { Text, TextInput } from '../T';
 import { Ionicons } from '../Icon';
 import { COLORS } from '../config';
 import { Saved } from '../store';
-import { useIsDemo } from '../live';
+import { testHost, useIsDemo } from '../live';
 import { F, TA, useT } from '../theme';
 import { Avatar, Chip, EMOJIS, NEEDS, short, tap } from '../ui';
 import { askPermission } from '../notify';
@@ -25,7 +25,7 @@ export default function ProfileTab({ s, onChange, share, leave, reset }: { s: Sa
     const text = fb.trim(); if (!text) return;
     tap();
     let ok = false;
-    if (supabase && s.group !== 'DEMO') { try { const { error } = await supabase.from('feedback').insert({ text: text.slice(0, 1000), version: VERSION }); ok = !error; } catch {} }
+    if (supabase && s.group !== 'DEMO' && !testHost) { try { const { error } = await supabase.from('feedback').insert({ text: text.slice(0, 1000), version: VERSION }); ok = !error; } catch {} }
     if (ok) { setFb(''); setFbDone('תודה! קיבלנו 🙏'); }
     else { Linking.openURL(CONTACT_URL); setFbDone('פתחנו את עמוד יצירת הקשר'); }
   };

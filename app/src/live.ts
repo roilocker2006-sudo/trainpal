@@ -8,6 +8,8 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config';
 export const framed = Platform.OS === 'web' && typeof window !== 'undefined' && window.self !== window.top;
 export const hasSupabase = !!SUPABASE_URL && !!SUPABASE_ANON_KEY && !framed;
 export const DEMO_CODE = 'DEMO';
+/** בדיקות על המחשב (localhost): לא כותבים כלום לשרת האמיתי */
+export const testHost = Platform.OS === 'web' && typeof window !== 'undefined' && /^(localhost|127\.)/.test(window.location.hostname);
 
 let roomP: Promise<any | null> | null = null;
 export function getRoom(): Promise<any | null> {

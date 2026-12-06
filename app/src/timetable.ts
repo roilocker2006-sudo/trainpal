@@ -203,6 +203,21 @@ export function trainStops(trainId: string, from: string, to: string): { name: s
   return [];
 }
 
+/** התחנות שהרכבת עוצרת בהן לפני התחנה שלי (עד n), כולל התחנה שלי בסוף – כדי לראות אותה מתקרבת */
+export function trainPrev(trainId: string, from: string, n = 2): { name: string; min: number }[] {
+  const [no, d] = trainId.split('@');
+  const a = stationIndex(from);
+  const date = new Date(Math.floor(+d / 10000), Math.floor(+d / 100) % 100 - 1, +d % 100);
+  for (const [tn, svc, flat] of data.trips) {
+    if (tn !== no || !runsOn(svc, date)) continue;
+    const all: { idx: number; min: number }[] = [];
+    for (let k = 0; k < flat.length; k += 2) all.push({ idx: flat[k], min: flat[k + 1] });
+    const ia = all.findIndex(s => s.idx === a);
+    if (ia >= 0) return all.slice(Math.max(0, ia - n), ia + 1).map(s => ({ name: STATION_NAMES[s.idx], min: s.min }));
+  }
+  return [];
+}
+
 /** איפה הרכבת עכשיו לפי לוח הזמנים */
 export function progress(stops: { name: string; min: number }[], trainDate: number, delay = 0) {
   if (!stops.length) return null;

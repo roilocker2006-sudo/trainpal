@@ -2,7 +2,7 @@ import { TAG_IDS } from './tags';
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { createClient, RealtimeChannel } from '@supabase/supabase-js';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config';
-import { DEMO_CODE, getRoom, hasSupabase } from './live';
+import { DEMO_CODE, getRoom, hasSupabase, testHost } from './live';
 
 export type Trip = { from: string; to: string; time: string; train?: string; arr?: string; then?: Leg }; // then = הרכבת אחרי ההחלפה (רק במכשיר)
 export type Leg = { to: string; time: string; arr: string; train: string }; // train = מספר רכבת@תאריך מלוח הזמנים הרשמי
@@ -165,7 +165,7 @@ export function useGroup(groupCode: string | null, me: Member | null) {
       const full = me.train ? { ...row, train: me.train, ...(tags.length ? { tags } : {}), tok: tokFor.current.t } : row;
       const tries = me.train ? [full, { ...row, train: me.train, ...(tags.length ? { tags } : {}) }, row] : [row];
       const go = (i: number) => { supabase!.from('load_reports').insert(tries[i]).then(({ error }) => { if (error && i + 1 < tries.length) go(i + 1); }, () => {}); };
-      go(0);
+      (testHost ? undefined : go(0));
     }
   }, [me, apply]);
 

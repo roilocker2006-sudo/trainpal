@@ -1,6 +1,7 @@
 // מפת ממתינים על הרציף: מי שמחכה לרכבת שולח (פעם בדקה, רק כשהוא ליד התחנה ועם GPS טוב)
 // כמה מטרים הוא מנקודת התחנה לאורך המסילה – בלי שם, בלי קואורדינטות, עם מספר אקראי לנסיעה הזו בלבד.
 // כולם רואים איפה עומדים הממתינים, ולפי מקומות העצירה שנלמדו – מול איזה קרון. שם הקרונות יתמלאו.
+import { testHost } from './live';
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from './useGroup';
 import { CAR_LEN, MyPos, Point, alongTrack, carStop, learnedPoints } from './gps';
@@ -35,7 +36,7 @@ export function usePlatform(o: { on: boolean; train?: string; from: string; next
     if (Date.now() - sentAt.current < 55000) return;
     sentAt.current = Date.now();
     if (tok.current.k !== train) tok.current = { k: train, t: Math.random().toString(36).slice(2, 12) };
-    supabase.from('platform_waits').insert({ train, stn: from, off: Math.round(myOff / 5) * 5, tok: tok.current.t }).then(() => {}, () => {});
+    if (!testHost) supabase.from('platform_waits').insert({ train, stn: from, off: Math.round(myOff / 5) * 5, tok: tok.current.t }).then(() => {}, () => {});
   }, [on, demo, train, from, myOff === null ? null : Math.round(myOff / 5)]);
 
   // לקרוא את כל הממתינים (כל 30 שניות)
