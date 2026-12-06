@@ -214,11 +214,12 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
     for (; zz > 6; zz--) {
       const p = pts.map(q => project(q.lat, q.lon, zz));
       const xs = p.map(q => q[0]), ys = p.map(q => q[1]);
-      if (Math.max(...xs) - Math.min(...xs) < w - 70 && Math.max(...ys) - Math.min(...ys) < h - 90) break;
+      if (Math.max(...xs) - Math.min(...xs) < w - 140 && Math.max(...ys) - Math.min(...ys) < h - 130) break;
     }
     const p = pts.map(q => project(q.lat, q.lon, zz));
     const xs = p.map(q => q[0]), ys = p.map(q => q[1]);
-    setZ(zz); setC([(Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2 + 10]);
+    // לא מתחת לכפתורים (בצד) ולא מתחת לשורת המצב (למעלה)
+    setZ(zz); setC([(Math.max(...xs) + Math.min(...xs)) / 2 + (L === 'left' ? 25 : -25), (Math.max(...ys) + Math.min(...ys)) / 2 - 12]);
   };
   const fitted = useRef('');
   useEffect(() => {
@@ -249,9 +250,24 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
     const m = layout.at(layout.front - ((cars || 4) * CAR_LEN) / 2), zz = 17, q = project(m.lat, m.lon, zz);
     setFollow(null); setZ(zz); setC([q[0], q[1] + 10]);
   }, [trKey, riding, layout?.front]);
+  // הרכבת בדרך אליי (ועוד לא ממש קרובה): המפה מראה את הרכבת ואת התחנה שלי יחד ומתעדכנת איתה
+  const apprKey = useRef('');
+  useEffect(() => {
+    if (!tr || riding || tr.state !== 'approach' || (tr as any).parked || (tr as any).near <= 3.5 || touched.current || follow) return;
+    const poly = (tr as any).poly as Pt[] | null, f = (tr as any).f ?? 0;
+    const st0 = stops[0]; if (!st0) return;
+    const k = `${tr.at.lat.toFixed(3)},${tr.at.lon.toFixed(3)}`;
+    if (apprKey.current === k) return;
+    apprKey.current = k;
+    const ahead: Pt[] = [];
+    if (poly) for (let q = f; q <= 1.0001; q += 0.1) ahead.push(along(poly, Math.min(1, q)));
+    const rest = preSegs.slice(((tr as any).seg ?? 0) + 1).flat();
+    const mine = me && !me.stale && mlen(me, st0) < 3 ? [me] : [];
+    fit([tr.at, ...ahead, ...rest, st0, ...mine]);
+  }, [trKey, riding, follow]);
   // כמו במוביט: ברגע שיש מיקום – המפה נפתחת סביבך (פעם אחת, אם עוד לא הזזת אותה)
   const touched = useRef(false), auto = useRef(false);
-  useEffect(() => { if (me && !auto.current && !touched.current && W) { auto.current = true; setZ(14); setFollow('me'); } }, [!!me, W]);
+  useEffect(() => { if (me && !auto.current && !touched.current && W && tr?.state !== 'approach') { auto.current = true; setZ(14); setFollow('me'); } }, [!!me, W]);
 
   const cRef = useRef(c); cRef.current = c;
   const zRef = useRef(z); zRef.current = z;
@@ -343,9 +359,17 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
             {!MAPTILER_KEY && tiles.map(t => <Image key={`l${z}/${t.x}/${t.y}/${t.l}`} source={{ uri: SAT_LABELS(z, t.x, t.y) }} style={{ position: 'absolute', [L]: t.l, top: t.t, width: TILE, height: TILE }} />)}
           </> : tiles.map(t => <Image key={`${z}/${t.x}/${t.y}/${t.l}`} source={{ uri: PROVIDERS[prov].url(z, t.x, t.y) }} onError={() => { if (++errs.current >= 4) nextProv(); }} style={[{ position: 'absolute', [L]: t.l, top: t.t, width: TILE, height: TILE }, TILE_LOOK]} />)}
 
+          {/* הרכבת בדרך אליי: הקטע שממנו היא מגיעה – קו מקווקו דק */}
+          {tr && tr.state === 'approach' && !(tr as any).parked && preSegs.map((seg, si) => {
+            const P = seg.map(scr);
+            return P.slice(1).map((b, i) => {
+              const a = P[i], len = Math.hypot(b[0] - a[0], b[1] - a[1]), ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+              return <View key={`pre-${si}-${i}`} style={{ position: 'absolute', [L]: (a[0] + b[0]) / 2 - (len + 5) / 2, top: (a[1] + b[1]) / 2 - 2.5, width: len + 5, height: 5, borderRadius: 3, backgroundColor: 'rgba(12,31,34,.55)', borderWidth: 1, borderColor: '#fff', transform: [{ rotate: `${ang}rad` }] }} />;
+            });
+          })}
           {/* המסלול – כמו במוביט: קו עבה עם שוליים לבנים, מה שהרכבת כבר עברה באפור */}
           {[0, 1].map(layer => segs.map((seg, si) => {
-            const passed = tr ? si < tr.seg : false;
+            const passed = tr && tr.state === 'riding' ? si < tr.seg : false;
             const P = seg.map(scr);
             return P.slice(1).map((b, i) => {
               const a = P[i], len = Math.hypot(b[0] - a[0], b[1] - a[1]), ang = Math.atan2(b[1] - a[1], b[0] - a[0]), lw = layer ? 6 : 11;
@@ -358,7 +382,7 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
             return (
               <View key={s.name} style={{ position: 'absolute', [L]: x - 60, top: y - (end ? 8 : 5), width: 120, alignItems: 'center' }}>
                 <View style={{ width: end ? 16 : 10, height: end ? 16 : 10, borderRadius: 8, backgroundColor: '#fff', borderWidth: end ? 4 : 2.5, borderColor: end ? C.deep : C.teal }} />
-                {(end || z >= 12) && <Text numberOfLines={1} style={{ marginTop: 2, fontFamily: end ? F.b : F.m, fontSize: end ? 12 : 10, color: C.deep, backgroundColor: 'rgba(255,255,255,.85)', paddingHorizontal: 4, borderRadius: 4, overflow: 'hidden' }}>{short(s.name)}</Text>}
+                {(end || z >= 12) && !(i === 0 && tr && (tr as any).parked && z >= 15) && <Text numberOfLines={1} style={{ marginTop: 2, fontFamily: end ? F.b : F.m, fontSize: end ? 12 : 10, color: C.deep, backgroundColor: 'rgba(255,255,255,.85)', paddingHorizontal: 4, borderRadius: 4, overflow: 'hidden' }}>{short(s.name)}</Text>}
               </View>
             );
           })}
@@ -413,7 +437,8 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
           {/* הרכבת והחברים שעליה */}
           {tr && (() => {
             // הרכבת ברציף: הסמל בראש הרכבת, צמוד לקרונות
-            const [x, y] = scr((tr as any).parked && layout && cars > 0 ? layout.at(layout.front + 14) : tr.at);
+            const [x, y] = scr((tr as any).parked && layout && cars > 0 ? layout.at(layout.front + 32) : tr.at);
+            const carsShown = cars > 0 && (((tr as any).parked && z >= 15) || (z >= 16 && (tr as any).poly));
             // לאן הרכבת נוסעת: נקודה קצת קדימה על המסילה → חץ שמסתובב עם הקו
             const sg = tr.state === 'riding' ? segs[tr.seg] : null;
             let ang: number | null = null;
@@ -432,13 +457,13 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
                 <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: C.deep, borderWidth: 3, borderColor: (tr as any).live ? '#1a73e8' : '#fff', alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: .3, shadowRadius: 4 }}>
                   <Ionicons name="train" size={18} color="#fff" />
                 </View>
-                {cars > 0 && (
+                {cars > 0 && !carsShown && (
                   <View pointerEvents="none" style={{ flexDirection: 'row', direction: 'ltr', gap: 2, marginTop: 3, backgroundColor: '#fff', borderRadius: 6, padding: 2, shadowColor: '#000', shadowOpacity: .2, shadowRadius: 3 } as any}>
                     <View style={{ width: 7, height: 9, borderTopLeftRadius: 5, borderRadius: 2, backgroundColor: C.deep }} />
                     {Array.from({ length: cars }, (_, i) => i + 1).map(n => { const x = carVal(crowd, n); return <View key={n} style={{ width: 9, height: 9, borderRadius: 2, backgroundColor: x ? loadColor(x.v, C) : '#c9d1cf', opacity: x && !x.now ? .6 : 1, borderWidth: myCar === n ? 1.5 : 0, borderColor: '#2584ff' }} />; })}
                   </View>
                 )}
-                {riders.length > 0 && (
+                {riders.length > 0 && !carsShown && (
                   <View style={[st.rowC, { marginTop: 3, backgroundColor: '#fff', borderRadius: 14, padding: 2, paddingHorizontal: 4 }]}>
                     {riders.slice(0, 4).map((m, i) => <View key={m.id} style={{ marginStart: i ? -6 : 0 }}><Avatar m={m} size={20} me={m.id === meId} /></View>)}
                     {riders.length > 4 && <Text style={{ fontSize: 10, marginHorizontal: 3, fontFamily: F.b, color: C.deep }}>+{riders.length - 4}</Text>}
