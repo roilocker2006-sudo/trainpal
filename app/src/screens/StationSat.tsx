@@ -8,10 +8,12 @@ import { Ionicons } from '../Icon';
 import { CAR_LEN, MyPos, Point, alongTrack, learnedPoints, suggestCar } from '../gps';
 import { stationCoord } from '../timetable';
 import { useTrack } from '../track';
+import { usePlatforms } from '../platforms';
 import { Platform as Plat } from '../platform';
 import { SAT } from './LiveMap';
 import { F, useT } from '../theme';
 import { short } from '../ui';
+import { framed } from '../live';
 
 const TILE = 256, H = 230;
 const proj = (lat: number, lon: number, Z: number): [number, number] => {
@@ -28,6 +30,7 @@ export default function StationSat({ from, next, cars, me, plat, untilDep, gps, 
   const [bad, setBad] = useState(0);
   useEffect(() => { let on = true; learnedPoints(from, next).then(p => on && setPts(p)); return () => { on = false; }; }, [from, next]);
   const seg = useTrack([from, next])[0];
+  const plats = usePlatforms(from);
 
   const geo = useMemo(() => {
     const A = stationCoord(from), B = stationCoord(next);
@@ -43,17 +46,34 @@ export default function StationSat({ from, next, cars, me, plat, untilDep, gps, 
     const at = (d: number) => ({ lat: o.lat + (uy * d) / 110540, lon: o.lon + (ux * d) / k });
     // כמה מטרים הצידה מהמסילה (לא לאורכה)
     const side = (lat: number, lon: number) => Math.abs(((lon - o.lon) * k) * -uy + ((lat - o.lat) * 110540) * ux);
-    return { at, ux, uy, side };
+    // מטרים לאורך המסילה (מנקודת התחנה) ולרוחב – כמו alongTrack
+    const loc = (lat: number, lon: number) => { const dx = (lon - A[1]) * k, dy = (lat - A[0]) * 110540; return { a: dx * ux + dy * uy, l: -dx * uy + dy * ux }; };
+    const oL = loc(o.lat, o.lon).l;
+    const atL = (d: number, l: number) => { const p = at(d), sh = l - oL; return { lat: p.lat + (ux * sh) / 110540, lon: p.lon - (uy * sh) / k }; };
+    return { at, atL, ux, uy, side, loc };
   }, [from, next, seg]);
 
-  // איפה עוצר הקצה הקדמי של קרון 1. בלי מידע – מניחים שהרכבת עוצרת באמצע התחנה
-  const learned = pts.length > 0;
-  const front = learned ? [...pts.map(p => p.offset + (p.car - 0.5) * CAR_LEN)].sort((a, b) => a - b)[Math.floor(pts.length / 2)] : (cars * CAR_LEN) / 2;
   const myOff = me && !me.stale ? alongTrack(me.lat, me.lon, from, next) : null;
+  // הרציף: מ-OpenStreetMap. אם אני על הרציף – הרציף שעליו אני עומד; אחרת הארוך והקרוב לתחנה
+  const pf = useMemo(() => {
+    if (!geo || !plats.length) return null;
+    const ms = me && !me.stale ? geo.loc(me.lat, me.lon) : null;
+    const list = plats.map(w => { const q = w.map(p => geo.loc(p.lat, p.lon)); const as = q.map(x => x.a); return { min: Math.min(...as), max: Math.max(...as), l: q.reduce((t, x) => t + x.l, 0) / q.length }; })
+      .filter(x => x.max - x.min > 60 && x.max - x.min < 600 && x.min < 250 && x.max > -250);
+    if (!list.length) return null;
+    const score = (x: typeof list[0]) => ms && ms.a > x.min - 20 && ms.a < x.max + 20 ? Math.abs(ms.l - x.l) : 1000 + Math.abs(x.l) - (x.max - x.min) / 10;
+    return list.sort((a, b) => score(a) - score(b))[0];
+  }, [geo, plats, me?.lat, me?.lon]);
+  // איפה עוצר הקצה הקדמי של קרון 1: לפי נוסעים קודמים (הכי מדויק), אחרת לפי קצה הרציף, אחרת – באמצע התחנה
+  const learned = pts.length >= 2;
+  const len = cars * CAR_LEN;
+  const front = learned ? [...pts.map(p => p.offset + (p.car - 0.5) * CAR_LEN)].sort((a, b) => a - b)[Math.floor(pts.length / 2)]
+    : pf ? (pf.max - pf.min > len + 10 ? pf.max - 8 : pf.max) : len / 2;
+  const src: 'learned' | 'platform' | 'guess' = learned ? 'learned' : pf ? 'platform' : 'guess';
   const near = myOff !== null && Math.abs(myOff) < 450 && !!geo && geo.side(me!.lat, me!.lon) < 80;
   const mine = near && learned ? suggestCar(pts, myOff!, me!.acc) : null;
   const inTrain = near && myOff! <= front + 15 && myOff! >= front - cars * CAR_LEN - 15; // עומדים לאורך הרכבת (ולא הרחק מעבר לקצה)
-  const rough = inTrain && !learned ? Math.min(cars, Math.max(1, Math.floor((front - myOff!) / CAR_LEN) + 1)) : null;
+  const rough = inTrain && !(learned && mine) ? Math.min(cars, Math.max(1, Math.floor((front - myOff!) / CAR_LEN) + 1)) : null;
   const facing = (inTrain ? mine?.cars[0] : null) ?? rough;
 
   if (!geo) return null;
@@ -91,7 +111,13 @@ export default function StationSat({ from, next, cars, me, plat, untilDep, gps, 
 
       <View onLayout={e => setW(e.nativeEvent.layout.width)} style={{ height: H, marginTop: 12, borderRadius: 16, overflow: 'hidden', backgroundColor: '#1d2b2a', direction: 'ltr' } as any}>
         {w > 0 && bad < 4 && tiles.map(t => <Image key={`${Z}/${t.x}/${t.y}`} source={{ uri: SAT.url(Z, t.x, t.y) }} onError={() => setBad(b => b + 1)} style={{ position: 'absolute', left: t.l, top: t.t, width: TILE, height: TILE }} />)}
-        {w > 0 && bad >= 4 && <Text style={[st.hint, { color: '#fff', textAlign: 'center', marginTop: H / 2 - 20 }]}>תמונת הלוויין לא נטענה</Text>}
+        {w > 0 && framed && <View style={{ position: 'absolute', left: 12, right: 12, bottom: 26, backgroundColor: 'rgba(12,31,34,.88)', borderRadius: 12, padding: 10 }}><Text style={{ fontFamily: F.m, fontSize: 13, color: '#fff', textAlign: 'center' }}>כאן בתוך Claude התמונה והמיקום חסומים. פתחו את בקרון בספארי מהקישור הרגיל כדי לראות את הלוויין ואת עצמכם</Text></View>}
+        {w > 0 && !framed && bad >= 4 && <Text style={[st.hint, { color: '#fff', textAlign: 'center', marginTop: H / 2 - 20 }]}>תמונת הלוויין לא נטענה</Text>}
+        {/* הרציף */}
+        {w > 0 && pf && (() => {
+          const p = geo.atL((pf.min + pf.max) / 2, pf.l), [x, y] = px(p.lat, p.lon), L2 = (pf.max - pf.min) / mpp, T = Math.max(8, 6 / mpp);
+          return <View style={{ position: 'absolute', left: x - L2 / 2, top: y - T / 2, width: L2, height: T, borderRadius: 3, backgroundColor: 'rgba(255,255,255,.28)', borderWidth: 1, borderColor: 'rgba(255,255,255,.7)', transform: [{ rotate: `${ang}deg` }] }} />;
+        })()}
         {/* הקרונות – ראש הרכבת בכיוון הנסיעה */}
         {w > 0 && Array.from({ length: cars }, (_, i) => i + 1).map(n => {
           const p = geo.at(front - (n - 0.5) * CAR_LEN), [x, y] = px(p.lat, p.lon);
@@ -130,7 +156,8 @@ export default function StationSat({ from, next, cars, me, plat, untilDep, gps, 
         {!gps ? 'הפעילו מיקום כדי לראות איפה אתם עומדים ומול איזה קרון'
           : !near ? 'כשתגיעו לרציף, תופיע כאן הנקודה הכחולה שלכם מול הקרונות'
           : !inTrain ? 'אתם עומדים רחוק מהמקום שבו הרכבת עוצרת. התקרבו לקרונות שבציור'
-          : learned ? 'כשהרכבת תצא, נזהה לבד באיזה קרון אתם – בלי לשאול'
+          : src === 'learned' ? 'מקום העצירה לפי נוסעים קודמים. כשהרכבת תצא, נזהה לבד באיזה קרון אתם'
+          : src === 'platform' ? 'מקום העצירה לפי מפת הרציף: הקטר עוצר ליד קצה הרציף בכיוון הנסיעה. כל נסיעה משפרת את הדיוק'
           : 'עוד אין מספיק נסיעות מהתחנה הזו, אז מקום העצירה משוער. כל נסיעה משפרת את הדיוק'}
       </Text>
       {!gps && onGps && <Text onPress={onGps} style={[st.hint, { marginTop: 8, color: C.teal, fontFamily: F.m }]}>הפעלת מיקום</Text>}
