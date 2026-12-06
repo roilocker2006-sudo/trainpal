@@ -93,7 +93,7 @@ function LocoSvg() {
     <Svg width={LW} height={CH} viewBox={`0 0 ${LW} ${CH}`}>
       <Defs>
         <LinearGradient id="loco" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor="#0c4a50" /><Stop offset="1" stopColor="#06363b" />
+          <Stop offset="0" stopColor="#0c4a50" /><Stop offset="1" stopColor="#0c1f22" />
         </LinearGradient>
         <LinearGradient id="wind" x1="0" y1="0" x2="1" y2="1">
           <Stop offset="0" stopColor="#5d8f97" /><Stop offset="1" stopColor="#1c3f45" />

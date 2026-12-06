@@ -47,7 +47,7 @@ export default function App() {
     const t = setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 450); }, 250);
     return () => clearTimeout(t);
   }, [loaded, fonts]);
-  if (!loaded || !fonts) return <View style={{ flex: 1, backgroundColor: '#06363b' }} />;
+  if (!loaded || !fonts) return <View style={{ flex: 1, backgroundColor: '#0c1f22' }} />;
   return (
     <ThemeCtx.Provider value={theme}>
       <View style={theme.st.screen}>
@@ -55,7 +55,7 @@ export default function App() {
         {intro ? <Onboarding onDone={() => { setOnboarded(); setIntro(false); }} /> :
           saved?.group ? <MainScreen s={saved} onChange={update} onReset={() => { AsyncStorage.clear().catch(() => {}); setSaved(null); setIntro(true); }} /> : <SetupScreen initial={saved} invite={invite} onDone={s => { setInvite(null); update(s); }} />}
         {!!newVer && (
-          <Pressable onPress={() => applyUpdate(newVer ?? undefined)} style={{ position: 'absolute', bottom: 92, left: 16, right: 16, backgroundColor: '#06363b', borderRadius: 16, paddingVertical: 13, paddingHorizontal: 16, alignItems: 'center', boxShadow: '0 8px 24px rgba(0,0,0,.25)' } as any}>
+          <Pressable onPress={() => applyUpdate(newVer ?? undefined)} style={{ position: 'absolute', bottom: 92, left: 16, right: 16, backgroundColor: '#0c1f22', borderRadius: 16, paddingVertical: 13, paddingHorizontal: 16, alignItems: 'center', boxShadow: '0 8px 24px rgba(0,0,0,.25)' } as any}>
             <Text style={{ color: '#fff', fontFamily: 'Rubik_700Bold', fontSize: 15 }}>{`✨ ${tr('יש גרסה חדשה של בקרון')} (${newVer}) · ${tr('לחצו לעדכון')}`}</Text>
           </Pressable>
         )}

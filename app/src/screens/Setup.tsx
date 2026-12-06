@@ -87,7 +87,7 @@ export default function SetupScreen({ initial, invite, onDone }: { initial: Save
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 40 }}>
-        <LinearGradient colors={['#06363b', '#0a7f86']} style={st.hero}>
+        <LinearGradient colors={['#0c1f22', '#0f2b2a']} style={st.hero}>
           <View style={st.brandRow}>
             <View style={st.brandMark}><Ionicons name="location" size={18} color="#ff4d5a" /></View>
             <Text style={st.brand}>בקרון</Text>

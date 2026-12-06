@@ -19,7 +19,7 @@ export default function CountCars({ visible, onClose, onDone }: { visible: boole
   const car = n + 1;
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: '#06363b', paddingTop: 56, paddingHorizontal: 22, paddingBottom: 36 }}>
+      <View style={{ flex: 1, backgroundColor: '#0c1f22', paddingTop: 56, paddingHorizontal: 22, paddingBottom: 36 }}>
         <View style={st.between}>
           <Text style={{ color: '#fff', fontFamily: F.x, fontSize: 24 }}>ספירת קרונות</Text>
           <Pressable onPress={onClose} hitSlop={12} accessibilityLabel="סגירה"><Ionicons name="close" size={28} color="#fff" /></Pressable>
@@ -36,8 +36,8 @@ export default function CountCars({ visible, onClose, onDone }: { visible: boole
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
           <Animated.View style={{ transform: [{ scale: pop }] }}>
             <Pressable onPress={hit} accessibilityLabel="עבר רווח בין קרונות" style={({ pressed }) => [{ width: 230, height: 230, borderRadius: 115, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', borderWidth: 10, borderColor: 'rgba(255,255,255,.25)' }, pressed && { backgroundColor: '#e3f4f5' }]}>
-              <Text style={{ color: '#06363b', fontFamily: F.x, fontSize: 84, lineHeight: 92 }}>{n}</Text>
-              <Text style={{ color: '#0a7f86', fontFamily: F.b, fontSize: 16 }}>רווחים עברו</Text>
+              <Text style={{ color: '#0c1f22', fontFamily: F.x, fontSize: 84, lineHeight: 92 }}>{n}</Text>
+              <Text style={{ color: '#0b7a70', fontFamily: F.b, fontSize: 16 }}>רווחים עברו</Text>
             </Pressable>
           </Animated.View>
           <Text style={{ color: '#fff', fontFamily: F.m, fontSize: 18, marginTop: 22 }}>הקרון שמולכם עכשיו: <Text style={{ fontFamily: F.x, fontSize: 26 }}>{car}</Text></Text>

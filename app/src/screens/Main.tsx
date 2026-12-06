@@ -123,7 +123,7 @@ export default function MainScreen({ s, onChange, onReset }: { s: Saved; onChang
   const header = (
     <>
       {/* כותרת וכרטיס נסיעה */}
-        <LinearGradient colors={['#06363b', '#0a7f86']} style={[st.header, tab !== 'train' && { paddingBottom: 16 }]}>
+        <LinearGradient colors={['#0c1f22', '#0f2b2a']} style={[st.header, tab !== 'train' && { paddingBottom: 16 }]}>
           <View style={st.between}>
             <View style={st.glass}>
               <Pulse on={connected} />
@@ -143,13 +143,19 @@ export default function MainScreen({ s, onChange, onReset }: { s: Saved; onChang
                   <Text style={[st.hint, { fontSize: 12 }]}>לפי לוח הזמנים הרשמי</Text>
                 </View>
               )}
-              <View style={st.between}>
+              {/* כמו כרטיס עלייה למטוס: שעות גדולות, התחנות מתחת */}
+              <View style={[st.rowC, { gap: 10 }]}>
                 <View style={{ flex: 1 }}>
-                  <Text style={[st.tLabel, { textAlign: TA }]}>מ־ · {s.trip.time}</Text>
+                  <Text style={[st.tTime, { textAlign: TA }]}>{s.trip.time}</Text>
                   <Text style={[st.tStation, { textAlign: TA }]} numberOfLines={2}>{short(s.trip.from)}</Text>
                 </View>
+                <View style={{ alignItems: 'center', paddingBottom: 18 }}>
+                  <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: C.tile, alignItems: 'center', justifyContent: 'center' }}>
+                    <Ionicons name="train" size={16} color={C.ink} />
+                  </View>
+                </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={[st.tLabel, { textAlign: TA === 'right' ? 'left' : 'right' }]}>אל{s.trip.arr ? ` · ${s.trip.arr}` : ''}</Text>
+                  <Text style={[st.tTime, { textAlign: TA === 'right' ? 'left' : 'right', color: s.trip.arr ? C.ink : C.off }]}>{s.trip.arr || '--:--'}</Text>
                   <Text style={[st.tStation, { textAlign: TA === 'right' ? 'left' : 'right' }]} numberOfLines={2}>{short(s.trip.to)}</Text>
                 </View>
               </View>
@@ -181,7 +187,11 @@ export default function MainScreen({ s, onChange, onReset }: { s: Saved; onChang
                   {!!countdownText(s.trip.time) && <Text style={[st.hint, { textAlign: 'center', marginTop: 8, color: C.teal, fontFamily: F.m }]}>{countdownText(s.trip.time)}</Text>}
                 </>
               )}
-              <View style={st.perf} />
+              <View>
+                <View style={st.perf} />
+                <View style={[st.notch, { left: -29, top: 3 }]} />
+                <View style={[st.notch, { right: -29, top: 3 }]} />
+              </View>
               <View style={st.between}>
                 <Text style={st.meta}>הקרון שלך: <Text style={{ fontFamily: F.x, color: C.coral, fontSize: 16 }}>{s.last ? 'האחרון' : s.car || 'עוד לא עלית'}</Text>{s.floor ? (s.floor === 2 ? ' · עליונה' : ' · תחתונה') : ''}</Text>
                 <View style={[st.rowC, { gap: 14 }]}>
@@ -220,12 +230,12 @@ export default function MainScreen({ s, onChange, onReset }: { s: Saved; onChang
         {([['train', 'הרכבת', 'train'], ['chat', 'צ׳אט', 'chatbubbles'], ['me', 'פרופיל', 'person-circle']] as [Tab, string, IconName][]).map(([k, label, icon]) => {
           const on = tab === k;
           return (
-            <Pressable key={k} onPress={() => { tap(); setTab(k); }} style={st.tab} accessibilityRole="tab" accessibilityState={{ selected: on }}>
-              <View style={{ width: 56, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.tealSoft : 'transparent' }}>
-                <Ionicons name={(on ? icon : `${icon}-outline`) as IconName} size={22} color={on ? C.teal : C.mut} />
-                {k === 'chat' && unread > 0 && <View style={st.badge}><Text style={st.badgeText}>{unread}</Text></View>}
+            <Pressable key={k} onPress={() => { tap(); setTab(k); }} style={[st.tab, on && { backgroundColor: '#fff' }]} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={tr(label)}>
+              <View>
+                <Ionicons name={(on ? icon : `${icon}-outline`) as IconName} size={21} color={on ? C.deep : 'rgba(255,255,255,.7)'} />
+                {k === 'chat' && unread > 0 && <View style={[st.badge, { top: -6, right: -10, borderWidth: 2, borderColor: on ? '#fff' : C.deep }]}><Text style={st.badgeText}>{unread}</Text></View>}
               </View>
-              <Text style={[st.tabText, { color: on ? C.teal : C.mut, fontFamily: on ? F.b : F.m }]}>{label}</Text>
+              {on && <Text style={[st.tabText, { color: C.deep, fontFamily: F.b }]}>{label}</Text>}
             </Pressable>
           );
         })}

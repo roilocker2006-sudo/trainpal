@@ -23,7 +23,7 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <LinearGradient colors={['#06363b', '#0a7f86']} style={{ flex: 1 }}>
+    <LinearGradient colors={['#0c1f22', '#0f2b2a']} style={{ flex: 1 }}>
       <Pressable onPress={onDone} style={{ position: 'absolute', top: 56, left: 20, zIndex: 2, padding: 8 }} hitSlop={10}>
         <Text style={[st.pillText, { fontSize: 15 }]}>דילוג</Text>
       </Pressable>
@@ -38,7 +38,7 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
           <View style={{ width, paddingTop: Math.max(110, height * 0.14), paddingHorizontal: 32 }}>
             <View style={{ alignSelf: 'center', width: 190, height: 190, borderRadius: 95, backgroundColor: 'rgba(255,255,255,.1)', alignItems: 'center', justifyContent: 'center', marginBottom: 36 }}>
               <View style={{ width: 110, height: 110, borderRadius: 30, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
-                <Ionicons name={item.icon} size={56} color="#0a7f86" />
+                <Ionicons name={item.icon} size={56} color="#0b7a70" />
               </View>
               {item.art.map((a: string, k: number) => (
                 <Text key={k} style={{ position: 'absolute', fontSize: 34, ...[{ top: 2, right: 10 }, { bottom: 8, right: -4 }, { bottom: 18, left: 0 }][k] }}>{a}</Text>
@@ -54,7 +54,7 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
           {SLIDES.map((_, k) => <View key={k} style={{ height: 8, width: k === i ? 24 : 8, borderRadius: 4, backgroundColor: k === i ? '#fff' : 'rgba(255,255,255,.35)' }} />)}
         </View>
         <Pressable onPress={next} style={({ pressed }) => [st.btn, { backgroundColor: '#fff' }, pressed && { opacity: .9 }]}>
-          <Text style={[st.btnText, { color: '#06363b', fontFamily: F.x }]}>{i < SLIDES.length - 1 ? 'הבא' : 'יאללה, מתחילים'}</Text>
+          <Text style={[st.btnText, { color: '#0c1f22', fontFamily: F.x }]}>{i < SLIDES.length - 1 ? 'הבא' : 'יאללה, מתחילים'}</Text>
         </Pressable>
       </View>
     </LinearGradient>
