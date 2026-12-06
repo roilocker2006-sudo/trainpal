@@ -11,8 +11,11 @@ create table if not exists public.platform_waits (
 );
 create index if not exists platform_waits_train on public.platform_waits (train, stn, created_at desc);
 alter table public.platform_waits enable row level security;
-drop policy if exists "anon add wait" on public.platform_waits;
-create policy "anon add wait" on public.platform_waits for insert to anon with check (true);
+do $$ begin
+  if not exists (select 1 from pg_policies where tablename = 'platform_waits' and policyname = 'anon add wait') then
+    create policy "anon add wait" on public.platform_waits for insert to anon with check (true);
+  end if;
+end $$;
 grant insert on public.platform_waits to anon;
 
 -- מי מחכה עכשיו (4 הדקות האחרונות, המקום האחרון של כל ממתין), מקובץ ל-10 מטר
@@ -31,5 +34,3 @@ $$;
 revoke all on function public.platform_crowd(text, text) from public;
 grant execute on function public.platform_crowd(text, text) to anon;
 
--- ניקוי: שורות בנות יותר מיום לא נחוצות (אפשר להריץ מדי פעם)
-delete from public.platform_waits where created_at < now() - interval '1 day';
