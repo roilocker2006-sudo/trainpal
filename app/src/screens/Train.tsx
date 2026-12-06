@@ -251,12 +251,12 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
           </View>
           <View style={{ flex: 1 }}>
             <Text style={[st.body, st.bold]}>{`לוח הרכבות ב${short(s.trip.from)}`}</Text>
-            <Text style={st.hint}>כל הרכבות הבאות, לכל היעדים</Text>
+            <Text style={st.hint}>הרכבות הבאות והקרונות שלהן · אפשר לבחור כל תחנה</Text>
           </View>
           <Ionicons name="chevron-back" size={18} color={C.mut} />
         </Pressable>
       )}
-      <Board visible={!!boardAt} station={boardAt ?? s.trip.from} onClose={() => setBoardAt(null)} onPick={newTrip} key={boardAt ?? ''} />
+      <Board visible={!!boardAt} station={boardAt ?? s.trip.from} onClose={() => setBoardAt(null)} onPick={newTrip} group={s.group} key={boardAt ?? ''} />
 
       {/* מהדלת עד הכיסא – לפני שעולים */}
       {!inCar && !tripOver && (
