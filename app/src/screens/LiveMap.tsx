@@ -28,6 +28,12 @@ const PROVIDERS: { url: (z: number, x: number, y: number) => string; credit: str
   { url: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`, credit: '© Esri' },
 ];
 let provider = 0; // משותף לכל המפות באפליקציה
+// מצב לווין: תמונות אוויר (לא חיות – צולמו לפני חודשים/שנים), ומעליהן שמות מקומות
+const SAT = MAPTILER_KEY
+  ? { url: (z: number, x: number, y: number) => `https://api.maptiler.com/maps/satellite/256/${z}/${x}/${y}.jpg?key=${MAPTILER_KEY}`, credit: '© MapTiler © Maxar' }
+  : { url: (z: number, x: number, y: number) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`, credit: '© Esri, Maxar, Earthstar Geographics' };
+const SAT_LABELS = (z: number, x: number, y: number) => `https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/${z}/${y}/${x}`;
+let satPref = (() => { try { return localStorage.getItem('karon-sat') === '1'; } catch { return false; } })();
 async function tileOk(i: number) {
   try {
     const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -153,6 +159,10 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
   // מצב המפה: זום ומרכז (בפיקסלים של העולם בזום הנוכחי)
   const [z, setZ] = useState(10);
   const [prov, setProv] = useState(provider);
+  const [sat, setSat] = useState(satPref);
+  const satErr = useRef(0);
+  const satFail = () => { if (++satErr.current >= 6) { satErr.current = 0; satPref = false; setSat(false); } };
+  const toggleSat = () => { tap(); const v = !sat; satPref = v; setSat(v); try { localStorage.setItem('karon-sat', v ? '1' : '0'); } catch {} };
   const errs = useRef(0);
   const nextProv = () => { if (prov < PROVIDERS.length - 1) { provider = prov + 1; errs.current = 0; setProv(provider); } };
   // בדיקה בהתחלה: אם ספק המפה לא עונה כמו שצריך – מחליפים לפני שהמשתמש רואה מפה ריקה
@@ -281,7 +291,10 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
       <View ref={isFull ? fullRef : boxRef} onLayout={isFull ? undefined : e => setW(e.nativeEvent.layout.width)} {...pan.panHandlers}
         style={[{ height: h, backgroundColor: '#e8eef0', overflow: 'hidden' }, Platform.OS === 'web' && ({ touchAction: 'none', cursor: 'grab', userSelect: 'none' } as object)]}>
         <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, transform: [{ translateX: (ps.mx - w / 2) * (1 - ps.s) }, { translateY: (ps.my - h / 2) * (1 - ps.s) }, { scale: ps.s }] }}>
-          {tiles.map(t => <Image key={`${z}/${t.x}/${t.y}/${t.l}`} source={{ uri: PROVIDERS[prov].url(z, t.x, t.y) }} onError={() => { if (++errs.current >= 4) nextProv(); }} style={[{ position: 'absolute', [L]: t.l, top: t.t, width: TILE, height: TILE }, TILE_LOOK]} />)}
+          {sat ? <>
+            {tiles.map(t => <Image key={`s${z}/${t.x}/${t.y}/${t.l}`} source={{ uri: SAT.url(z, t.x, t.y) }} onLoad={() => { satErr.current = 0; }} onError={satFail} style={{ position: 'absolute', [L]: t.l, top: t.t, width: TILE, height: TILE }} />)}
+            {!MAPTILER_KEY && tiles.map(t => <Image key={`l${z}/${t.x}/${t.y}/${t.l}`} source={{ uri: SAT_LABELS(z, t.x, t.y) }} style={{ position: 'absolute', [L]: t.l, top: t.t, width: TILE, height: TILE }} />)}
+          </> : tiles.map(t => <Image key={`${z}/${t.x}/${t.y}/${t.l}`} source={{ uri: PROVIDERS[prov].url(z, t.x, t.y) }} onError={() => { if (++errs.current >= 4) nextProv(); }} style={[{ position: 'absolute', [L]: t.l, top: t.t, width: TILE, height: TILE }, TILE_LOOK]} />)}
 
           {/* המסלול – כמו במוביט: קו עבה עם שוליים לבנים, מה שהרכבת כבר עברה באפור */}
           {[0, 1].map(layer => segs.map((seg, si) => {
@@ -362,6 +375,7 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
         <View style={{ position: 'absolute', top: isFull ? 54 : 10, end: 10, gap: 8 }}>
           {([
             [isFull ? 'close' : 'expand', () => { tap(); setFull(!isFull); }, isFull ? 'סגירת מסך מלא' : 'מסך מלא'],
+            [sat ? 'map-outline' : 'earth', toggleSat, sat ? 'מפה רגילה' : 'מבט לווין'],
             ['add', () => zoom(1), 'הגדלה'],
             ['remove', () => zoom(-1), 'הקטנה'],
             ...(tr ? [['train', () => { centerOn(tr.at); setFollow('train'); }, 'הרכבת'] as const] : []),
@@ -374,7 +388,7 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
           ))}
         </View>
 
-        <Text pointerEvents="none" style={{ position: 'absolute', bottom: isFull ? 24 : 3, [L]: 6, fontSize: 9, color: '#555', backgroundColor: 'rgba(255,255,255,.7)', paddingHorizontal: 3 }}>{PROVIDERS[prov].credit}</Text>
+        <Text pointerEvents="none" style={{ position: 'absolute', bottom: isFull ? 24 : 3, [L]: 6, fontSize: 9, color: '#555', backgroundColor: 'rgba(255,255,255,.7)', paddingHorizontal: 3 }}>{sat ? SAT.credit : PROVIDERS[prov].credit}</Text>
       </View>
     );
   };
