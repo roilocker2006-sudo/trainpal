@@ -48,6 +48,7 @@ export default function StationSat({ from, next, cars, me: raw, plat, untilDep, 
   const [now, setNow] = useState(Date.now());
   const live = arrAt !== null && Math.abs(now - arrAt) < 4 * 60000;
   useEffect(() => { const i = setInterval(() => setNow(Date.now()), live ? 200 : 5000); return () => clearInterval(i); }, [live]);
+  const [tilt, setTilt] = useState(() => { try { return localStorage.getItem('karon-3d') !== '0'; } catch { return true; } });
   const [mapMsg, setMapMsg] = useState('');
   const [mapOpen, setMapOpen] = useState(false);
   const seg = useTrack([from, next])[0];
@@ -139,15 +140,19 @@ export default function StationSat({ from, next, cars, me: raw, plat, untilDep, 
   const span = Math.max(cars * CAR_LEN, near ? Math.abs(myOff! - tMid) * 2 + 40 : 0) + 30 + extra;
   const mid = geo.at(cOff - extra / 2);
   const m1 = (156543.03 * Math.cos((mid.lat * Math.PI) / 180));
-  const Z = Math.max(15, Math.min(19, Math.floor(Math.log2((m1 * Math.max(200, w || 320) * .9) / span))));
+  const Z = Math.max(15, Math.min(20, Math.floor(Math.log2((m1 * Math.max(200, w || 320) * .9) / span))));
+  // תמונות הלוויין מגיעות עד זום 19 – מעבר לזה מגדילים את אותה תמונה
+  const TZ = Math.min(Z, 19), TS = TILE * 2 ** (Z - TZ);
   const c = proj(mid.lat, mid.lon, Z);
   const px = (lat: number, lon: number) => { const p = proj(lat, lon, Z); return [p[0] - c[0] + w / 2, p[1] - c[1] + H / 2]; };
   const mpp = m1 / 2 ** Z; // מטרים לפיקסל
   const ang = (Math.atan2(-geo.uy, geo.ux) * 180) / Math.PI;
   const tiles: { x: number; y: number; l: number; t: number }[] = [];
   if (w) {
-    const x0 = Math.floor((c[0] - w / 2) / TILE), x1 = Math.floor((c[0] + w / 2) / TILE), y0 = Math.floor((c[1] - H / 2) / TILE), y1 = Math.floor((c[1] + H / 2) / TILE);
-    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) tiles.push({ x, y, l: x * TILE - c[0] + w / 2, t: y * TILE - c[1] + H / 2 });
+    // בתלת-ממד רואים יותר רחוק (למעלה) – טוענים גם אריחים מסביב
+    const pad = tilt ? 1 : 0;
+    const x0 = Math.floor((c[0] - w / 2) / TS) - pad, x1 = Math.floor((c[0] + w / 2) / TS) + pad, y0 = Math.floor((c[1] - H / 2) / TS) - pad * 2, y1 = Math.floor((c[1] + H / 2) / TS) + pad;
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) tiles.push({ x, y, l: x * TS - c[0] + w / 2, t: y * TS - c[1] + H / 2 });
   }
   const here = phase === 'coming' || phase === 'stopped';
   const nCars = known ? `${cars} קרונות` : `לפחות ${cars} קרונות`;
@@ -171,9 +176,8 @@ export default function StationSat({ from, next, cars, me: raw, plat, untilDep, 
       </View>
 
       <View onLayout={e => setW(e.nativeEvent.layout.width)} style={{ height: H, marginTop: 12, borderRadius: 16, overflow: 'hidden', backgroundColor: '#1d2b2a', direction: 'ltr' } as any}>
-        {w > 0 && bad < 4 && tiles.map(t => <Image key={`${Z}/${t.x}/${t.y}`} source={{ uri: SAT.url(Z, t.x, t.y) }} onError={() => setBad(b => b + 1)} style={{ position: 'absolute', left: t.l, top: t.t, width: TILE, height: TILE }} />)}
-        {w > 0 && framed && <View style={{ position: 'absolute', left: 12, right: 12, bottom: 26, backgroundColor: 'rgba(12,31,34,.88)', borderRadius: 12, padding: 10 }}><Text style={{ fontFamily: F.m, fontSize: 13, color: '#fff', textAlign: 'center' }}>כאן בתוך Claude התמונה והמיקום חסומים. פתחו את בקרון בספארי מהקישור הרגיל כדי לראות את הלוויין ואת עצמכם</Text></View>}
-        {w > 0 && !framed && bad >= 4 && <Text style={[st.hint, { color: '#fff', textAlign: 'center', marginTop: H / 2 - 20 }]}>תמונת הלוויין לא נטענה</Text>}
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, width: w, height: H, transform: tilt ? [{ perspective: 650 }, { rotateX: '48deg' }, { scale: 1.25 }] : [] } as any}>
+        {w > 0 && bad < 4 && tiles.map(t => <Image key={`${TZ}/${t.x}/${t.y}`} source={{ uri: SAT.url(TZ, t.x, t.y) }} onError={() => setBad(b => b + 1)} style={{ position: 'absolute', left: t.l, top: t.t, width: TS, height: TS }} />)}
         {/* הרציף */}
         {w > 0 && pf && (() => {
           const p = geo.atL((pf.min + pf.max) / 2, pf.l), [x, y] = px(p.lat, p.lon), L2 = (pf.max - pf.min) / mpp, T = Math.max(8, 6 / mpp);
@@ -205,13 +209,6 @@ export default function StationSat({ from, next, cars, me: raw, plat, untilDep, 
               mine={n === myCar} hot={hot || (ghost && facingList.includes(n))} hot2={C.coral} />;
           });
         })}
-        {/* תווית: כמה קרונות */}
-        {w > 0 && (
-          <View pointerEvents="none" style={{ position: 'absolute', left: 8, top: 8, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(12,31,34,.85)', borderRadius: 10, paddingVertical: 4, paddingHorizontal: 8 }}>
-            <Ionicons name="train" size={12} color="#fff" />
-            <Text style={{ fontFamily: F.b, fontSize: 12, color: '#fff' }}>{phase === 'coming' ? `נכנסת · ${nCars}` : nCars}</Text>
-          </View>
-        )}
         {/* ממתינים על הרציף */}
         {w > 0 && plat?.waits.map(wt => {
           const p = geo.at(wt.off), [x, y] = px(p.lat, p.lon), r = 3 + Math.min(4, wt.n);
@@ -227,6 +224,25 @@ export default function StationSat({ from, next, cars, me: raw, plat, untilDep, 
             </>
           );
         })()}
+        </View>
+        {/* שמיים מעל האופק בתלת-ממד */}
+        {tilt && w > 0 && <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 34, backgroundColor: 'rgba(170,200,225,.35)' }} />}
+        {w > 0 && framed && <View style={{ position: 'absolute', left: 12, right: 12, bottom: 26, backgroundColor: 'rgba(12,31,34,.88)', borderRadius: 12, padding: 10 }}><Text style={{ fontFamily: F.m, fontSize: 13, color: '#fff', textAlign: 'center' }}>כאן בתוך Claude התמונה והמיקום חסומים. פתחו את בקרון בספארי מהקישור הרגיל כדי לראות את הלוויין ואת עצמכם</Text></View>}
+        {w > 0 && !framed && bad >= 4 && <Text style={[st.hint, { color: '#fff', textAlign: 'center', marginTop: H / 2 - 20 }]}>תמונת הלוויין לא נטענה</Text>}
+        {/* תווית: כמה קרונות */}
+        {w > 0 && (
+          <View pointerEvents="none" style={{ position: 'absolute', left: 8, top: 8, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(12,31,34,.85)', borderRadius: 10, paddingVertical: 4, paddingHorizontal: 8 }}>
+            <Ionicons name="train" size={12} color="#fff" />
+            <Text style={{ fontFamily: F.b, fontSize: 12, color: '#fff' }}>{phase === 'coming' ? `נכנסת · ${nCars}` : nCars}</Text>
+          </View>
+        )}
+        {/* מעבר בין מבט מלמעלה לתלת-ממד */}
+        {w > 0 && (
+          <Pressable onPress={() => { tap(); setTilt(t => { const v = !t; try { localStorage.setItem('karon-3d', v ? '1' : '0'); } catch {} return v; }); }} accessibilityLabel={tilt ? 'מבט מלמעלה' : 'תלת-ממד'}
+            style={{ position: 'absolute', right: 8, top: 8, backgroundColor: 'rgba(12,31,34,.85)', borderRadius: 10, paddingVertical: 4, paddingHorizontal: 9 }}>
+            <Text style={{ fontFamily: F.b, fontSize: 12, color: '#fff' }}>{tilt ? '2D' : '3D'}</Text>
+          </Pressable>
+        )}
         <Text style={{ position: 'absolute', right: 6, bottom: 4, fontSize: 9, color: 'rgba(255,255,255,.8)', fontFamily: F.r }}>{SAT.credit}</Text>
       </View>
 
