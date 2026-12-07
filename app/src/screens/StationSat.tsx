@@ -140,9 +140,9 @@ export default function StationSat({ from, next, cars, me: raw, plat, untilDep, 
   const span = Math.max(cars * CAR_LEN, near ? Math.abs(myOff! - tMid) * 2 + 40 : 0) + 30 + extra;
   const mid = geo.at(cOff - extra / 2);
   const m1 = (156543.03 * Math.cos((mid.lat * Math.PI) / 180));
-  const Z = Math.max(15, Math.min(20, Math.floor(Math.log2((m1 * Math.max(200, w || 320) * .9) / span))));
+  const Z = Math.max(15, Math.min(SAT.max + 1, Math.floor(Math.log2((m1 * Math.max(200, w || 320) * .9) / span))));
   // תמונות הלוויין מגיעות עד זום 19 – מעבר לזה מגדילים את אותה תמונה
-  const TZ = Math.min(Z, 19), TS = TILE * 2 ** (Z - TZ);
+  const TZ = Math.min(Z, SAT.max), TS = TILE * 2 ** (Z - TZ);
   const c = proj(mid.lat, mid.lon, Z);
   const px = (lat: number, lon: number) => { const p = proj(lat, lon, Z); return [p[0] - c[0] + w / 2, p[1] - c[1] + H / 2]; };
   const mpp = m1 / 2 ** Z; // מטרים לפיקסל
@@ -177,7 +177,7 @@ export default function StationSat({ from, next, cars, me: raw, plat, untilDep, 
 
       <View onLayout={e => setW(e.nativeEvent.layout.width)} style={{ height: H, marginTop: 12, borderRadius: 16, overflow: 'hidden', backgroundColor: '#1d2b2a', direction: 'ltr' } as any}>
         <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, width: w, height: H, transform: tilt ? [{ perspective: 650 }, { rotateX: '48deg' }, { scale: 1.25 }] : [] } as any}>
-        {w > 0 && bad < 4 && tiles.map(t => <Image key={`${TZ}/${t.x}/${t.y}`} source={{ uri: SAT.url(TZ, t.x, t.y) }} onError={() => setBad(b => b + 1)} style={{ position: 'absolute', left: t.l, top: t.t, width: TS, height: TS }} />)}
+        {w > 0 && bad < 4 && tiles.map(t => <Image key={`${SAT.mt ? 1 : 0}${TZ}/${t.x}/${t.y}`} source={{ uri: SAT.url(TZ, t.x, t.y) }} onError={() => setBad(b => { if (b + 1 >= 4 && SAT.fail()) return 0; return b + 1; })} style={{ position: 'absolute', left: t.l, top: t.t, width: TS, height: TS }} />)}
         {/* הרציף */}
         {w > 0 && pf && (() => {
           const p = geo.atL((pf.min + pf.max) / 2, pf.l), [x, y] = px(p.lat, p.lon), L2 = (pf.max - pf.min) / mpp, T = Math.max(8, 6 / mpp);

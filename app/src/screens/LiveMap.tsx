@@ -34,9 +34,18 @@ const PROVIDERS: { url: (z: number, x: number, y: number) => string; credit: str
 ];
 let provider = 0; // משותף לכל המפות באפליקציה
 // מצב לווין: תמונות אוויר (לא חיות – צולמו לפני חודשים/שנים), ומעליהן שמות מקומות
-export const SAT = MAPTILER_KEY
-  ? { url: (z: number, x: number, y: number) => `https://api.maptiler.com/maps/satellite/256/${z}/${x}/${y}.jpg?key=${MAPTILER_KEY}`, credit: '© MapTiler © Maxar' }
-  : { url: (z: number, x: number, y: number) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`, credit: '© Esri, Maxar, Earthstar Geographics' };
+const ESRI_SAT = { url: (z: number, x: number, y: number) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`, credit: '© Esri, Maxar, Earthstar Geographics', max: 19 };
+const MT_SAT = { url: (z: number, x: number, y: number) => `https://api.maptiler.com/maps/satellite/256/${z}/${x}/${y}.jpg?key=${MAPTILER_KEY}`, credit: '© MapTiler © Maxar', max: 20 };
+// MapTiler (חד יותר) כשיש מפתח; אם הוא לא עובד בטלפון – עוברים לבד ל-Esri
+let mtBad = !MAPTILER_KEY;
+export const SAT = {
+  get url() { return (mtBad ? ESRI_SAT : MT_SAT).url; },
+  get credit() { return (mtBad ? ESRI_SAT : MT_SAT).credit; },
+  get max() { return (mtBad ? ESRI_SAT : MT_SAT).max; },
+  get mt() { return !mtBad; },
+  /** הרבה תמונות נכשלו: מחזיר true אם עברנו לספק אחר (ואז כדאי לנסות שוב) */
+  fail() { if (mtBad) return false; mtBad = true; return true; },
+};
 const SAT_LABELS = (z: number, x: number, y: number) => `https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/${z}/${y}/${x}`;
 let satPref = (() => { try { return localStorage.getItem('karon-sat') === '1'; } catch { return false; } })();
 // לא בחרו בעצמם? בזום קרוב (תחנה, רציף) עוברים לבד לתמונת לוויין – נראה כמו המקום האמיתי
@@ -198,7 +207,7 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
   const [sat, setSat] = useState(satPref);
   const satOn = sat || (satAuto && z >= 16);
   const satErr = useRef(0);
-  const satFail = () => { if (++satErr.current >= 6) { satErr.current = 0; satPref = false; satAuto = false; setSat(false); } };
+  const satFail = () => { if (++satErr.current >= 6) { satErr.current = 0; if (SAT.fail()) { setTick(x => x + 1); return; } satPref = false; satAuto = false; setSat(false); } };
   const toggleSat = () => { tap(); const v = !satOn; satPref = v; satAuto = false; setSat(v); try { localStorage.setItem('karon-sat', v ? '1' : '0'); } catch {} };
   const errs = useRef(0);
   const nextProv = () => { if (prov < PROVIDERS.length - 1) { provider = prov + 1; errs.current = 0; setProv(provider); } };
@@ -359,8 +368,8 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
         style={[{ height: h, backgroundColor: '#e8eef0', overflow: 'hidden' }, Platform.OS === 'web' && ({ touchAction: 'none', cursor: 'grab', userSelect: 'none' } as object)]}>
         <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, transform: [{ translateX: (ps.mx - w / 2) * (1 - ps.s) }, { translateY: (ps.my - h / 2) * (1 - ps.s) }, { scale: ps.s }] }}>
           {satOn ? <>
-            {tiles.map(t => <Image key={`s${z}/${t.x}/${t.y}/${t.l}`} source={{ uri: SAT.url(z, t.x, t.y) }} onLoad={() => { satErr.current = 0; }} onError={satFail} style={{ position: 'absolute', [L]: t.l, top: t.t, width: TILE, height: TILE }} />)}
-            {!MAPTILER_KEY && tiles.map(t => <Image key={`l${z}/${t.x}/${t.y}/${t.l}`} source={{ uri: SAT_LABELS(z, t.x, t.y) }} style={{ position: 'absolute', [L]: t.l, top: t.t, width: TILE, height: TILE }} />)}
+            {tiles.map(t => <Image key={`s${SAT.mt ? 1 : 0}${z}/${t.x}/${t.y}/${t.l}`} source={{ uri: SAT.url(Math.min(z, SAT.max), t.x, t.y) }} onLoad={() => { satErr.current = 0; }} onError={satFail} style={{ position: 'absolute', [L]: t.l, top: t.t, width: TILE, height: TILE }} />)}
+            {!SAT.mt && tiles.map(t => <Image key={`l${z}/${t.x}/${t.y}/${t.l}`} source={{ uri: SAT_LABELS(z, t.x, t.y) }} style={{ position: 'absolute', [L]: t.l, top: t.t, width: TILE, height: TILE }} />)}
           </> : tiles.map(t => <Image key={`${z}/${t.x}/${t.y}/${t.l}`} source={{ uri: PROVIDERS[prov].url(z, t.x, t.y) }} onError={() => { if (++errs.current >= 4) nextProv(); }} style={[{ position: 'absolute', [L]: t.l, top: t.t, width: TILE, height: TILE }, TILE_LOOK]} />)}
 
           {/* הרכבת בדרך אליי: הקטע שממנו היא מגיעה – קו מקווקו דק */}
