@@ -17,6 +17,7 @@ import { Avatar, short, tap } from '../ui';
 import { Crowd } from '../crowd';
 import { CAR_LEN } from '../gps';
 import CarTop from './CarTop';
+import { LivePos, pushTrainPos } from '../trainLive';
 import CarStrip, { carVal, loadColor } from './CarStrip';
 
 const TILE = 256;
@@ -96,7 +97,7 @@ function trainNow(stops: Stop[], date: number, delay = 0) {
   return { at: { lat: a.lat + (b.lat - a.lat) * f, lon: a.lon + (b.lon - a.lon) * f }, state: 'riding' as const, mins: Math.ceil(b.min - t), next: b, prev: a, seg: i - 1, f };
 }
 
-type Props = { trip: Trip; gps: boolean; onGps?: () => void; people: Member[]; meId: string; riding?: boolean; onDelay?: (d: number) => void; cars?: number; crowd?: Crowd; myCar?: number };
+type Props = { trip: Trip; gps: boolean; onGps?: () => void; people: Member[]; meId: string; riding?: boolean; onDelay?: (d: number) => void; cars?: number; crowd?: Crowd; myCar?: number; live?: LivePos | null };
 
 /** איפה אני על הקו (הנקודה הקרובה), ואיזו שעה לפי לוח הזמנים מתאימה לנקודה הזו */
 function timeAt(segs: Pt[][], stops: Stop[], p: Pt): { min: number; off: number } | null {
@@ -132,7 +133,7 @@ function snapTo(segs: Pt[][], p: Pt): { at: Pt; d: number } | null {
   return best;
 }
 
-export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDelay, cars = 0, crowd = {}, myCar = 0 }: Props) {
+export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDelay, cars = 0, crowd = {}, myCar = 0, live = null }: Props) {
   const { st, C } = useT();
   const [W, setW] = useState(0);
   const H = 300;
@@ -187,7 +188,12 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
   const snap = me && !me.stale && riding && me.acc < 150 ? snapTo(segs, me) : null;
   const onTrack = !!snap && snap.d < Math.max(300, me!.acc * 1.5); // הקו בין תחנות ישר, המסילה האמיתית מתעקלת
   const meAt: Pt | null = me ? (onTrack ? snap!.at : me) : null;
-  const tr = tr1 && onTrack && tr1.state !== 'arrived' ? { ...tr1, at: snap!.at, live: true } : tr1;
+  // מישהו ברכבת משדר את המיקום שלו (ואני לא עליה): הרכבת מוצגת איפה שהיא באמת
+  const lsnap = !riding && live && Date.now() - live.at < 90000 ? snapTo([...preSegs, ...segs], live) : null;
+  const tr = tr1 && onTrack && tr1.state !== 'arrived' ? { ...tr1, at: snap!.at, live: true }
+    : tr1 && lsnap && lsnap.d < 300 && tr1.state !== 'arrived' ? { ...tr1, at: lsnap.at, live: true } : tr1;
+  // אני ברכבת עם GPS טוב: משדר (בלי שם) כדי שהממתינים בתחנות הבאות יראו אותה מתקרבת
+  useEffect(() => { if (riding && onTrack && me && me.acc <= 60 && trip.train) pushTrainPos(trip.train, me, myCar); }, [riding, onTrack, me?.t]);
   const riders = people.filter(m => m.car > 0 || m.last);
   // אני על הרכבת ויש GPS: משווים את המקום שלי ללוח הזמנים ומדווחים לחברים כמה הרכבת מאחרת
   const meK = me ? `${me.lat.toFixed(4)},${me.lon.toFixed(4)}` : '';

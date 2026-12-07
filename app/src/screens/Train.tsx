@@ -20,6 +20,7 @@ import { askLocation, savePoint, saveTrainLen, trainLen, useMyPos } from '../gps
 import { usePlatform } from '../platform';
 import PlatformCard from './PlatformCard';
 import StationSat from './StationSat';
+import { useTrainLive } from '../trainLive';
 import { framed } from '../live';
 import { F, TA, useT } from '../theme';
 import { InstallHint, buzz } from '../ui';
@@ -98,6 +99,8 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
   const delay = (() => { const d = onMyTrain.filter(m => (m.car > 0 || m.last) && m.dlTs && Date.now() - m.dlTs < 600000).map(m => m.dl ?? 0).sort((a, b) => a - b); return d.length ? d[d.length >> 1] : 0; })();
   // מי מחכה על הרציף (מחצי שעה לפני היציאה ועד שהרכבת יוצאת – כולל האיחור)
   const waiting = !inCar && untilDep !== null && untilDep + delay <= 30 && untilDep + delay >= -2 && !!s.trip.train;
+  // מיקום חי של הרכבת שלי – מנוסעים שכבר עליה (רק כשאני עוד לא עליה)
+  const trainLive = useTrainLive(s.trip.train, !inCar && untilDep !== null && untilDep + delay <= 45 && untilDep + delay >= -3);
   // מתי בדיוק הרכבת עוצרת אצלי (מילישניות): שעת היציאה + איחור, פחות חצי דקה של עצירה
   const arrAt = (() => {
     if (!s.trip.train) return null;
@@ -306,7 +309,7 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
       )}
 
       {waiting && !tripOver && (
-        <StationSat from={s.trip.from} next={nextSt} cars={cars} me={myPos} plat={plat} untilDep={untilDep} arrAt={arrAt} known={!unknown} gps={!!s.gps} myCar={myCar} trainNo={s.trip.train?.split('@')[0]} onCars={n => setMapped(n)}
+        <StationSat from={s.trip.from} next={nextSt} cars={cars} me={myPos} plat={plat} untilDep={untilDep} arrAt={arrAt} live={trainLive} known={!unknown} gps={!!s.gps} myCar={myCar} trainNo={s.trip.train?.split('@')[0]} onCars={n => setMapped(n)}
           onGps={framed ? undefined : async () => { if (await askLocation()) onChange({ ...s, gps: true }); }} />
       )}
       {waiting && !tripOver && plat.total >= (isDemo ? 1 : 2) && (
@@ -323,7 +326,7 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
       )}
 
       {/* מפה חיה – איפה הרכבת, החברים ואני */}
-      <LiveMap trip={s.trip} gps={!!s.gps} people={onMyTrain} meId={s.id} riding={inCar} cars={cars} crowd={crowd} myCar={myCar}
+      <LiveMap trip={s.trip} gps={!!s.gps} people={onMyTrain} meId={s.id} riding={inCar} cars={cars} crowd={crowd} myCar={myCar} live={trainLive}
         onDelay={d => { if (d !== s.dl || Date.now() - (s.dlTs ?? 0) > 120000) onChange({ ...s, dl: d, dlTs: Date.now() }); }}
         onGps={framed ? undefined : async () => { tap(); if (await askLocation()) onChange({ ...s, gps: true }); }} />
 

@@ -15,6 +15,7 @@ import { F, useT } from '../theme';
 import { short, tap } from '../ui';
 import { framed } from '../live';
 import CarTop from './CarTop';
+import { LivePos } from '../trainLive';
 
 const TILE = 256, H = 230;
 const proj = (lat: number, lon: number, Z: number): [number, number] => {
@@ -22,9 +23,9 @@ const proj = (lat: number, lon: number, Z: number): [number, number] => {
   return [((lon + 180) / 360) * s, (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * s];
 };
 
-type Props = { from: string; next: string; cars: number; me: MyPos | null; plat?: Plat; untilDep: number | null; arrAt?: number | null; known?: boolean; gps: boolean; onGps?: () => void; myCar: number; trainNo?: string; onCars?: (n: number) => void };
+type Props = { from: string; next: string; cars: number; me: MyPos | null; plat?: Plat; untilDep: number | null; arrAt?: number | null; live?: LivePos | null; known?: boolean; gps: boolean; onGps?: () => void; myCar: number; trainNo?: string; onCars?: (n: number) => void };
 
-export default function StationSat({ from, next, cars, me: raw, plat, untilDep, arrAt = null, known = true, gps, onGps, myCar, trainNo, onCars }: Props) {
+export default function StationSat({ from, next, cars, me: raw, plat, untilDep, arrAt = null, live = null, known = true, gps, onGps, myCar, trainNo, onCars }: Props) {
   const { st, C } = useT();
   const [w, setW] = useState(0);
   const [pts, setPts] = useState<Point[]>([]);
@@ -46,8 +47,8 @@ export default function StationSat({ from, next, cars, me: raw, plat, untilDep, 
   }, [raw?.t, raw?.lat, raw?.lon, raw?.stale]);
   // הרכבת נכנסת לתחנה: שעון מהיר (5 פעמים בשנייה) רק בדקות שסביב העצירה
   const [now, setNow] = useState(Date.now());
-  const live = arrAt !== null && Math.abs(now - arrAt) < 4 * 60000;
-  useEffect(() => { const i = setInterval(() => setNow(Date.now()), live ? 200 : 5000); return () => clearInterval(i); }, [live]);
+  const fast = (arrAt !== null && Math.abs(now - arrAt) < 4 * 60000) || (!!live && now - live.at < 90000);
+  useEffect(() => { const i = setInterval(() => setNow(Date.now()), fast ? 200 : 5000); return () => clearInterval(i); }, [fast]);
   const [tilt, setTilt] = useState(() => { try { return localStorage.getItem('karon-3d') !== '0'; } catch { return true; } });
   const [mapMsg, setMapMsg] = useState('');
   const [mapOpen, setMapOpen] = useState(false);
@@ -128,9 +129,24 @@ export default function StationSat({ from, next, cars, me: raw, plat, untilDep, 
   // תנועה: הרכבת בולמת לאורך 90 שניות (מ-60 קמ״ש לעצירה) – כמה מטרים הראש עוד לפני (שלילי) או אחרי (חיובי) מקום העצירה
   const BRAKE = 90, ACC = 16.7 / BRAKE, DWELL = 45;
   const tArr = arrAt === null ? null : (now - arrAt) / 1000; // שניות מהעצירה
-  const phase: 'far' | 'coming' | 'stopped' | 'leaving' | 'gone' | null = tArr === null ? null : tArr < -BRAKE ? 'far' : tArr < 0 ? 'coming' : tArr < DWELL ? 'stopped' : tArr < DWELL + 60 ? 'leaving' : 'gone';
-  const shift = phase === 'coming' ? -0.5 * ACC * tArr! * tArr! : phase === 'leaving' ? 0.5 * 0.5 * (tArr! - DWELL) ** 2 : phase === 'stopped' ? 0 : null;
-  const comingIn = arrAt !== null ? Math.max(0, Math.round((arrAt - now) / 1000)) : null;
+  const phaseS: 'far' | 'coming' | 'stopped' | 'leaving' | 'gone' | null = tArr === null ? null : tArr < -BRAKE ? 'far' : tArr < 0 ? 'coming' : tArr < DWELL ? 'stopped' : tArr < DWELL + 60 ? 'leaving' : 'gone';
+  const shiftS = phaseS === 'coming' ? -0.5 * ACC * tArr! * tArr! : phaseS === 'leaving' ? 0.5 * 0.5 * (tArr! - DWELL) ** 2 : phaseS === 'stopped' ? 0 : null;
+  // מיקום חי מנוסע שעל הרכבת: איפה ראש הרכבת ביחס למקום העצירה (מטרים), עם המשך תנועה לפי המהירות מאז המדידה
+  const liveShift = (() => {
+    if (!live || !geo || now - live.at > 90000) return null;
+    const q = geo.loc(live.lat, live.lon);
+    if (Math.abs(q.l) > 150) return null; // לא על המסילה הזו
+    let head = q.a + (live.car > 0 ? (live.car - 0.5) * CAR_LEN : (cars * CAR_LEN) / 2);
+    const dt = Math.min(30, (now - live.at) / 1000);
+    head = head < front ? Math.min(front, head + live.spd * dt) : head + live.spd * dt;
+    const d = head - front;
+    return d > -3000 && d < 500 ? d : null;
+  })();
+  const phase: typeof phaseS = liveShift === null ? phaseS
+    : liveShift < -400 ? 'far' : liveShift < -3 ? 'coming' : liveShift <= 15 && (live!.spd ?? 0) < 2 ? 'stopped' : liveShift > 15 ? 'leaving' : 'coming';
+  const shift = liveShift === null ? shiftS : phase === 'far' ? null : phase === 'stopped' ? 0 : liveShift;
+  const liveOn = liveShift !== null;
+  const comingIn = liveOn && phase === 'far' && live!.spd > 3 ? Math.round(-liveShift! / live!.spd) : arrAt !== null ? Math.max(0, Math.round((arrAt - now) / 1000)) : null;
   if (!geo) return null;
   // המרכז: אמצע הרכבת, ואם אני על הרציף – באמצע בינה לביני. זום שמכניס את שניהם
   const tMid = front - (cars * CAR_LEN) / 2;
@@ -157,10 +173,11 @@ export default function StationSat({ from, next, cars, me: raw, plat, untilDep, 
   const here = phase === 'coming' || phase === 'stopped';
   const nCars = known ? `${cars} קרונות` : `לפחות ${cars} קרונות`;
   const status = phase === null ? (untilDep === null ? '' : `הרכבת תעצור כאן בעוד ${untilDep} דק׳`)
-    : phase === 'far' ? `הרכבת תיכנס לתחנה בעוד ${comingIn! >= 120 ? `${Math.round(comingIn! / 60)} דק׳` : `${comingIn} שנ׳`} · ${nCars}`
+    : phase === 'far' ? (liveOn && comingIn === null ? `הרכבת במרחק ${Math.round(-liveShift! / 50) * 50} מ׳ · ${nCars}` : `הרכבת תיכנס לתחנה בעוד ${comingIn! >= 120 ? `${Math.round(comingIn! / 60)} דק׳` : `${comingIn} שנ׳`} · ${nCars}`)
     : phase === 'coming' ? `🚆 הרכבת נכנסת לתחנה עכשיו · ${nCars}`
     : phase === 'stopped' ? `הרכבת עומדת ברציף · ${nCars} · לעלות!`
     : 'הרכבת יצאה מהתחנה';
+  const statusFull = status && liveOn ? `📡 ${status} · מיקום חי` : status;
   const carLen = CAR_LEN / mpp;
 
   return (
@@ -168,7 +185,7 @@ export default function StationSat({ from, next, cars, me: raw, plat, untilDep, 
       <View style={st.between}>
         <View style={{ flex: 1 }}>
           <Text style={st.h3} numberOfLines={1}>{`התחנה מלמעלה · ${short(from)}`}</Text>
-          {!!status && <Text style={[st.hint, here && { color: C.coral, fontFamily: F.b }]}>{status}</Text>}
+          {!!statusFull && <Text style={[st.hint, here && { color: C.coral, fontFamily: F.b }]}>{statusFull}</Text>}
         </View>
         <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: C.tealSoft, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="earth" size={20} color={C.teal} />
