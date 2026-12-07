@@ -14,6 +14,7 @@ import { SAT } from './LiveMap';
 import { F, useT } from '../theme';
 import { short, tap } from '../ui';
 import { framed } from '../live';
+import CarTop from './CarTop';
 
 const TILE = 256, H = 230;
 const proj = (lat: number, lon: number, Z: number): [number, number] => {
@@ -178,25 +179,30 @@ export default function StationSat({ from, next, cars, me: raw, plat, untilDep, 
           const p = geo.atL((pf.min + pf.max) / 2, pf.l), [x, y] = px(p.lat, p.lon), L2 = (pf.max - pf.min) / mpp, T = Math.max(8, 6 / mpp);
           return <View style={{ position: 'absolute', left: x - L2 / 2, top: y - T / 2, width: L2, height: T, borderRadius: 3, backgroundColor: 'rgba(255,255,255,.28)', borderWidth: 1, borderColor: 'rgba(255,255,255,.7)', transform: [{ rotate: `${ang}deg` }] }} />;
         })()}
+        {/* המסילה – פסים כהים לאורך הקו שעליו הרכבת נוסעת */}
+        {w > 0 && Array.from({ length: 18 }, (_, i) => front - 600 + i * 50).map(o => {
+          const a0 = geo.at(o), a1 = geo.at(o + 50), [x1, y1] = px(a0.lat, a0.lon), [x2, y2] = px(a1.lat, a1.lon);
+          const L3 = Math.hypot(x2 - x1, y2 - y1) + 1, g = Math.max(3, Math.min(7, 1.5 / mpp)), an = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
+          return (
+            <View key={`r${o}`} pointerEvents="none" style={{ position: 'absolute', left: (x1 + x2) / 2 - L3 / 2, top: (y1 + y2) / 2 - g / 2 - 1.2, width: L3, height: g + 2.4, transform: [{ rotate: `${an}deg` }] }}>
+              <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 1.2, backgroundColor: 'rgba(200,205,210,.8)' }} />
+              <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 1.2, backgroundColor: 'rgba(200,205,210,.8)' }} />
+              <View style={{ position: 'absolute', left: 0, right: 0, top: 1.2, bottom: 1.2, backgroundColor: 'rgba(60,52,45,.45)' }} />
+            </View>
+          );
+        })}
         {/* איפה הקרונות יעצרו (סימון שקוף) – והרכבת עצמה, שנכנסת, בולמת ועוצרת בדיוק שם */}
         {w > 0 && [0, 1].map(layer => {
           if (layer === 1 && shift === null) return null;
           const sh = layer === 1 ? shift! : 0, ghost = layer === 0 && shift !== null && shift !== 0;
           if (layer === 0 && shift === 0) return null;
-          const hgt = Math.max(10, Math.min(16, 3.2 / mpp));
+          const hgt = Math.max(9, Math.min(18, 3.2 / mpp));
           return Array.from({ length: cars }, (_, i) => i + 1).map(n => {
             const p = geo.at(front + sh - (n - 0.5) * CAR_LEN), [x, y] = px(p.lat, p.lon);
             if (x < -carLen || x > w + carLen || y < -carLen || y > H + carLen) return null;
-            const on = layer === 1 || !ghost ? facingList.includes(n) || n === myCar : false;
-            const moving = layer === 1;
-            return (
-              <View key={`${layer}-${n}`} style={{ position: 'absolute', left: x - carLen / 2 + 1, top: y - hgt / 2, width: carLen - 2, height: hgt, borderRadius: 3,
-                backgroundColor: ghost ? 'rgba(255,255,255,.12)' : on ? C.coral : moving || here ? '#f4f7f6' : 'rgba(244,247,246,.72)',
-                borderWidth: ghost ? 1.5 : 1, borderStyle: ghost ? 'dashed' : 'solid', borderColor: ghost ? (n === myCar || facingList.includes(n) ? C.coral : 'rgba(255,255,255,.8)') : on ? '#fff' : '#0c1f22',
-                alignItems: 'center', justifyContent: 'center', transform: [{ rotate: `${ang}deg` }] }}>
-                {carLen >= 16 && <Text style={{ fontFamily: F.b, fontSize: 9, lineHeight: 11, color: ghost ? '#fff' : on ? '#fff' : '#0c1f22', transform: [{ rotate: `${-ang}deg` }] }}>{String(n)}</Text>}
-              </View>
-            );
+            const hot = !ghost && (facingList.includes(n));
+            return <CarTop key={`${layer}-${n}`} x={x} y={y} len={carLen} h={hgt} ang={ang} n={n} head={n === 1} dir={-1} ghost={ghost}
+              mine={n === myCar} hot={hot || (ghost && facingList.includes(n))} hot2={C.coral} />;
           });
         })}
         {/* תווית: כמה קרונות */}
