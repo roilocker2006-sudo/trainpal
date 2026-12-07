@@ -95,8 +95,17 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
   const crowd = useCrowd(s.trip.train, isDemo);
   const reported = Array.from({ length: cars }, (_, i) => i + 1).map(n => ({ n, b: bestLoad(carLoad(byCar(n)), crowd[n]) })).filter(x => x.b).map(x => ({ n: x.n, l: x.b!.v, src: x.b!.src }));
   const calm = reported.length >= 2 && reported.some(x => x.l >= 2) ? reported.reduce((a, b) => (b.l < a.l ? b : a)) : null;
-  // מי מחכה על הרציף (מחצי שעה לפני היציאה ועד שהרכבת יוצאת)
-  const waiting = !inCar && untilDep !== null && untilDep <= 30 && untilDep >= -2 && !!s.trip.train;
+  const delay = (() => { const d = onMyTrain.filter(m => (m.car > 0 || m.last) && m.dlTs && Date.now() - m.dlTs < 600000).map(m => m.dl ?? 0).sort((a, b) => a - b); return d.length ? d[d.length >> 1] : 0; })();
+  // מי מחכה על הרציף (מחצי שעה לפני היציאה ועד שהרכבת יוצאת – כולל האיחור)
+  const waiting = !inCar && untilDep !== null && untilDep + delay <= 30 && untilDep + delay >= -2 && !!s.trip.train;
+  // מתי בדיוק הרכבת עוצרת אצלי (מילישניות): שעת היציאה + איחור, פחות חצי דקה של עצירה
+  const arrAt = (() => {
+    if (!s.trip.train) return null;
+    const [h, m] = s.trip.time.split(':').map(Number), d = new Date(); d.setHours(h, m, 0, 0);
+    let t = d.getTime(); const now = Date.now();
+    if (t - now > 12 * 3600000) t -= 86400000; else if (now - t > 12 * 3600000) t += 86400000;
+    return t + delay * 60000 - 30000;
+  })();
   const myPos = useMyPos(!!s.gps && waiting);
   const plat = usePlatform({ on: waiting, train: s.trip.train, from: s.trip.from, next: nextSt, me: myPos, demo: isDemo, cars });
   // הבחירה לקרון לפני העלייה: חבר מזמין > איפה החברים > הכי פנוי לפי נוסעים > בדרך כלל פנוי
@@ -119,7 +128,6 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
   })();
   const pickBest = pick ? bestLoad(carLoad(byCar(pick.car)), crowd[pick.car]) : null;
   const pickLoad = pickBest ? `${pickBest.src === 'usual' ? 'בד"כ ' : ''}${L.find(l => l.v === pickBest.v)?.label}` : undefined;
-  const delay = (() => { const d = onMyTrain.filter(m => (m.car > 0 || m.last) && m.dlTs && Date.now() - m.dlTs < 600000).map(m => m.dl ?? 0).sort((a, b) => a - b); return d.length ? d[d.length >> 1] : 0; })();
   const leftMin = untilDep === null ? null : untilDep + delay;
   // דקה אחרי העלייה – אם עוד לא דיווחו – שואלים איך בקרון
   const [nudgeOn, setNudgeOn] = useState(false);
@@ -298,7 +306,7 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
       )}
 
       {waiting && !tripOver && (
-        <StationSat from={s.trip.from} next={nextSt} cars={cars} me={myPos} plat={plat} untilDep={untilDep} gps={!!s.gps} myCar={myCar} trainNo={s.trip.train?.split('@')[0]} onCars={n => setMapped(n)}
+        <StationSat from={s.trip.from} next={nextSt} cars={cars} me={myPos} plat={plat} untilDep={untilDep} arrAt={arrAt} known={!unknown} gps={!!s.gps} myCar={myCar} trainNo={s.trip.train?.split('@')[0]} onCars={n => setMapped(n)}
           onGps={framed ? undefined : async () => { if (await askLocation()) onChange({ ...s, gps: true }); }} />
       )}
       {waiting && !tripOver && plat.total >= (isDemo ? 1 : 2) && (

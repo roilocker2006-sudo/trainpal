@@ -21,9 +21,9 @@ const proj = (lat: number, lon: number, Z: number): [number, number] => {
   return [((lon + 180) / 360) * s, (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * s];
 };
 
-type Props = { from: string; next: string; cars: number; me: MyPos | null; plat?: Plat; untilDep: number | null; gps: boolean; onGps?: () => void; myCar: number; trainNo?: string; onCars?: (n: number) => void };
+type Props = { from: string; next: string; cars: number; me: MyPos | null; plat?: Plat; untilDep: number | null; arrAt?: number | null; known?: boolean; gps: boolean; onGps?: () => void; myCar: number; trainNo?: string; onCars?: (n: number) => void };
 
-export default function StationSat({ from, next, cars, me: raw, plat, untilDep, gps, onGps, myCar, trainNo, onCars }: Props) {
+export default function StationSat({ from, next, cars, me: raw, plat, untilDep, arrAt = null, known = true, gps, onGps, myCar, trainNo, onCars }: Props) {
   const { st, C } = useT();
   const [w, setW] = useState(0);
   const [pts, setPts] = useState<Point[]>([]);
@@ -43,6 +43,10 @@ export default function StationSat({ from, next, cars, me: raw, plat, untilDep, 
     const acc = Math.max(3, Math.min(...b.map(x => x.acc)) / Math.sqrt(b.length));
     return { ...raw, lat: la / W, lon: lo / W, acc, n: b.length };
   }, [raw?.t, raw?.lat, raw?.lon, raw?.stale]);
+  // הרכבת נכנסת לתחנה: שעון מהיר (5 פעמים בשנייה) רק בדקות שסביב העצירה
+  const [now, setNow] = useState(Date.now());
+  const live = arrAt !== null && Math.abs(now - arrAt) < 4 * 60000;
+  useEffect(() => { const i = setInterval(() => setNow(Date.now()), live ? 200 : 5000); return () => clearInterval(i); }, [live]);
   const [mapMsg, setMapMsg] = useState('');
   const [mapOpen, setMapOpen] = useState(false);
   const seg = useTrack([from, next])[0];
@@ -119,12 +123,20 @@ export default function StationSat({ from, next, cars, me: raw, plat, untilDep, 
     setRev(r => r + 1);
   };
 
+  // תנועה: הרכבת בולמת לאורך 90 שניות (מ-60 קמ״ש לעצירה) – כמה מטרים הראש עוד לפני (שלילי) או אחרי (חיובי) מקום העצירה
+  const BRAKE = 90, ACC = 16.7 / BRAKE, DWELL = 45;
+  const tArr = arrAt === null ? null : (now - arrAt) / 1000; // שניות מהעצירה
+  const phase: 'far' | 'coming' | 'stopped' | 'leaving' | 'gone' | null = tArr === null ? null : tArr < -BRAKE ? 'far' : tArr < 0 ? 'coming' : tArr < DWELL ? 'stopped' : tArr < DWELL + 60 ? 'leaving' : 'gone';
+  const shift = phase === 'coming' ? -0.5 * ACC * tArr! * tArr! : phase === 'leaving' ? 0.5 * 0.5 * (tArr! - DWELL) ** 2 : phase === 'stopped' ? 0 : null;
+  const comingIn = arrAt !== null ? Math.max(0, Math.round((arrAt - now) / 1000)) : null;
   if (!geo) return null;
   // המרכז: אמצע הרכבת, ואם אני על הרציף – באמצע בינה לביני. זום שמכניס את שניהם
   const tMid = front - (cars * CAR_LEN) / 2;
-  const span = Math.max(cars * CAR_LEN, near ? Math.abs(myOff! - tMid) * 2 + 40 : 0) + 30;
-  const cOff = near ? (Math.max(front, myOff! + 20) + Math.min(front - cars * CAR_LEN, myOff! - 20)) / 2 : tMid;
-  const mid = geo.at(cOff);
+    const cOff = near ? (Math.max(front, myOff! + 20) + Math.min(front - cars * CAR_LEN, myOff! - 20)) / 2 : tMid;
+  // הרכבת בדרך פנימה: מרחיבים את התמונה לכיוון שממנו היא מגיעה (עד 350 מ׳), כדי לראות אותה נכנסת
+  const extra = phase === 'coming' ? 160 : 0;
+  const span = Math.max(cars * CAR_LEN, near ? Math.abs(myOff! - tMid) * 2 + 40 : 0) + 30 + extra;
+  const mid = geo.at(cOff - extra / 2);
   const m1 = (156543.03 * Math.cos((mid.lat * Math.PI) / 180));
   const Z = Math.max(15, Math.min(19, Math.floor(Math.log2((m1 * Math.max(200, w || 320) * .9) / span))));
   const c = proj(mid.lat, mid.lon, Z);
@@ -136,8 +148,13 @@ export default function StationSat({ from, next, cars, me: raw, plat, untilDep, 
     const x0 = Math.floor((c[0] - w / 2) / TILE), x1 = Math.floor((c[0] + w / 2) / TILE), y0 = Math.floor((c[1] - H / 2) / TILE), y1 = Math.floor((c[1] + H / 2) / TILE);
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) tiles.push({ x, y, l: x * TILE - c[0] + w / 2, t: y * TILE - c[1] + H / 2 });
   }
-  const here = untilDep !== null && untilDep <= 1 && untilDep >= -1;
-  const status = untilDep === null ? '' : untilDep > 1 ? `הרכבת תעצור כאן בעוד ${untilDep} דק׳` : untilDep >= -1 ? 'הרכבת עוצרת עכשיו בתחנה' : 'הרכבת יצאה מהתחנה';
+  const here = phase === 'coming' || phase === 'stopped';
+  const nCars = known ? `${cars} קרונות` : `לפחות ${cars} קרונות`;
+  const status = phase === null ? (untilDep === null ? '' : `הרכבת תעצור כאן בעוד ${untilDep} דק׳`)
+    : phase === 'far' ? `הרכבת תיכנס לתחנה בעוד ${comingIn! >= 120 ? `${Math.round(comingIn! / 60)} דק׳` : `${comingIn} שנ׳`} · ${nCars}`
+    : phase === 'coming' ? `🚆 הרכבת נכנסת לתחנה עכשיו · ${nCars}`
+    : phase === 'stopped' ? `הרכבת עומדת ברציף · ${nCars} · לעלות!`
+    : 'הרכבת יצאה מהתחנה';
   const carLen = CAR_LEN / mpp;
 
   return (
@@ -161,16 +178,34 @@ export default function StationSat({ from, next, cars, me: raw, plat, untilDep, 
           const p = geo.atL((pf.min + pf.max) / 2, pf.l), [x, y] = px(p.lat, p.lon), L2 = (pf.max - pf.min) / mpp, T = Math.max(8, 6 / mpp);
           return <View style={{ position: 'absolute', left: x - L2 / 2, top: y - T / 2, width: L2, height: T, borderRadius: 3, backgroundColor: 'rgba(255,255,255,.28)', borderWidth: 1, borderColor: 'rgba(255,255,255,.7)', transform: [{ rotate: `${ang}deg` }] }} />;
         })()}
-        {/* הקרונות – ראש הרכבת בכיוון הנסיעה */}
-        {w > 0 && Array.from({ length: cars }, (_, i) => i + 1).map(n => {
-          const p = geo.at(front - (n - 0.5) * CAR_LEN), [x, y] = px(p.lat, p.lon);
-          const on = facingList.includes(n) || n === myCar;
-          return (
-            <View key={n} style={{ position: 'absolute', left: x - carLen / 2 + 1, top: y - Math.max(10, Math.min(16, 3.2 / mpp)) / 2, width: carLen - 2, height: Math.max(10, Math.min(16, 3.2 / mpp)), borderRadius: 3, backgroundColor: on ? C.coral : here ? '#f4f7f6' : 'rgba(244,247,246,.72)', borderWidth: 1, borderColor: on ? '#fff' : '#0c1f22', alignItems: 'center', justifyContent: 'center', transform: [{ rotate: `${ang}deg` }] }}>
-              <Text style={{ fontFamily: F.b, fontSize: 9, lineHeight: 11, color: on ? '#fff' : '#0c1f22', transform: [{ rotate: `${-ang}deg` }] }}>{String(n)}</Text>
-            </View>
-          );
+        {/* איפה הקרונות יעצרו (סימון שקוף) – והרכבת עצמה, שנכנסת, בולמת ועוצרת בדיוק שם */}
+        {w > 0 && [0, 1].map(layer => {
+          if (layer === 1 && shift === null) return null;
+          const sh = layer === 1 ? shift! : 0, ghost = layer === 0 && shift !== null && shift !== 0;
+          if (layer === 0 && shift === 0) return null;
+          const hgt = Math.max(10, Math.min(16, 3.2 / mpp));
+          return Array.from({ length: cars }, (_, i) => i + 1).map(n => {
+            const p = geo.at(front + sh - (n - 0.5) * CAR_LEN), [x, y] = px(p.lat, p.lon);
+            if (x < -carLen || x > w + carLen || y < -carLen || y > H + carLen) return null;
+            const on = layer === 1 || !ghost ? facingList.includes(n) || n === myCar : false;
+            const moving = layer === 1;
+            return (
+              <View key={`${layer}-${n}`} style={{ position: 'absolute', left: x - carLen / 2 + 1, top: y - hgt / 2, width: carLen - 2, height: hgt, borderRadius: 3,
+                backgroundColor: ghost ? 'rgba(255,255,255,.12)' : on ? C.coral : moving || here ? '#f4f7f6' : 'rgba(244,247,246,.72)',
+                borderWidth: ghost ? 1.5 : 1, borderStyle: ghost ? 'dashed' : 'solid', borderColor: ghost ? (n === myCar || facingList.includes(n) ? C.coral : 'rgba(255,255,255,.8)') : on ? '#fff' : '#0c1f22',
+                alignItems: 'center', justifyContent: 'center', transform: [{ rotate: `${ang}deg` }] }}>
+                {carLen >= 16 && <Text style={{ fontFamily: F.b, fontSize: 9, lineHeight: 11, color: ghost ? '#fff' : on ? '#fff' : '#0c1f22', transform: [{ rotate: `${-ang}deg` }] }}>{String(n)}</Text>}
+              </View>
+            );
+          });
         })}
+        {/* תווית: כמה קרונות */}
+        {w > 0 && (
+          <View pointerEvents="none" style={{ position: 'absolute', left: 8, top: 8, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(12,31,34,.85)', borderRadius: 10, paddingVertical: 4, paddingHorizontal: 8 }}>
+            <Ionicons name="train" size={12} color="#fff" />
+            <Text style={{ fontFamily: F.b, fontSize: 12, color: '#fff' }}>{phase === 'coming' ? `נכנסת · ${nCars}` : nCars}</Text>
+          </View>
+        )}
         {/* ממתינים על הרציף */}
         {w > 0 && plat?.waits.map(wt => {
           const p = geo.at(wt.off), [x, y] = px(p.lat, p.lon), r = 3 + Math.min(4, wt.n);
