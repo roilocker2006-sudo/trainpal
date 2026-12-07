@@ -22,7 +22,9 @@ import PlatformCard from './PlatformCard';
 import StationSat from './StationSat';
 import { framed } from '../live';
 import { F, TA, useT } from '../theme';
-import { InstallHint } from '../ui';
+import { InstallHint, buzz } from '../ui';
+import { askPermission, canAskWeb, notify } from '../notify';
+import { speak } from '../voice';
 import { Avatar, Btn, DemoBadge, NEEDS, PopIn, carLoad, kindColor, kindIcon, hhmm, loads, minutesUntil, short, tap } from '../ui';
 
 type Props = { header: React.ReactNode; focus: number | null; setFocus: (n: number | null) => void; onFriend: (m: Member) => void; s: Saved; onChange: (s: Saved) => void; members: Record<string, Member>; feed: FeedItem[]; share: () => void; openChat: (text?: string) => void; onEditTrip: () => void };
@@ -139,6 +141,29 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
     const pr = progress(st0, d, delay);
     return !!pr && pr.state === 'arrived' && pr.mins > 20;
   })();
+  // בנסיעה: התחנה הבאה ומתי יורדים
+  const ride = (() => {
+    if (!inCar || !s.trip.train) return null;
+    const st0 = trainStops(s.trip.train, s.trip.from, s.trip.to);
+    const pr = st0.length ? progress(st0, +s.trip.train.split('@')[1], delay) : null;
+    if (!pr) return null;
+    if (pr.state === 'before') return { state: 'before' as const, mins: pr.mins, next: '', toNext: 0, left: 0, eta: '', stopsLeft: 0, pct: 0, getOff: false };
+    if (pr.state !== 'riding') return null;
+    const last = st0[st0.length - 1], t = last.min - pr.left;
+    const toNext = Math.ceil(pr.next.min - t), stopsLeft = st0.filter(x => x.min > t).length;
+    return { state: 'riding' as const, mins: 0, next: pr.next.name, toNext, left: Math.ceil(pr.left), eta: fmt(last.min + delay), stopsLeft, pct: pr.pct, getOff: pr.next.name === s.trip.to && toNext <= 3 };
+  })();
+  // הרכבת מגיעה בעוד 3 דקות: התראה + הקראה – לאיזה קרון לעלות ואיפה לעמוד (פעם אחת לנסיעה)
+  const [notifAsk, setNotifAsk] = useState(() => canAskWeb());
+  const arrived = useRef('');
+  const arriving = !inCar && !tripOver && leftMin !== null && leftMin <= 3 && leftMin >= 0 && !!s.trip.train;
+  useEffect(() => {
+    if (!arriving || arrived.current === tk) return;
+    arrived.current = tk; buzz();
+    const tip = pick ? `כדאי לעלות לקרון ${pick.car} (${where(pick.car, cars)})` : 'תתקרבו לקצה הרציף';
+    notify(`הרכבת מגיעה בעוד ${Math.max(1, leftMin!)} דק׳ 🚆`, tip);
+    speak(`הרכבת מגיעה בעוד ${Math.max(1, leftMin!)} דקות. ${tip}`);
+  }, [arriving, tk]);
   const whenText = `${s.trip.time} מ${short(s.trip.from)}` + (leftMin === null ? '' : leftMin > 60 ? ` · בעוד ${Math.floor(leftMin / 60)} ש׳ ${leftMin % 60} דק׳` : leftMin > 0 ? ` · בעוד ${leftMin} דק׳` : leftMin > -3 ? ' · יוצאת עכשיו!' : '');
   const saver = pick ? byCar(pick.car).find(m => m.id !== s.id && m.seat) : undefined;
   const seatText = saver ? `${saver.name} שומר/ת לך מקום${saver.seatId ? ` · ${seatName(saver.seatId)}` : ''} 💺`
@@ -201,6 +226,32 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
           onPick={newTrip} />
       )}
 
+      {/* בנסיעה: איפה אני ומתי יורדים – הדבר הכי חשוב, למעלה */}
+      {inCar && !tripOver && ride && (
+        <View style={[st.card, ride.getOff && { borderWidth: 2, borderColor: C.coral }]}>
+          {ride.state === 'before' ? (
+            <Text style={[st.h3]}>{`הרכבת יוצאת בעוד ${Math.max(1, Math.ceil(ride.mins))} דק׳`}</Text>
+          ) : ride.getOff ? (
+            <>
+              <Text style={[st.h3, { color: C.coral }]}>{`🔔 יורדים בתחנה הבאה – ${short(s.trip.to)}`}</Text>
+              <Text style={[st.hint, { marginTop: 4 }]}>{`בעוד כ-${Math.max(1, ride.toNext)} דק׳ · לא לשכוח כלום`}</Text>
+            </>
+          ) : (
+            <>
+              <Text style={st.hint}>התחנה הבאה</Text>
+              <Text style={[st.h3, { marginTop: 2 }]}>{`${short(ride.next)} · בעוד ${Math.max(1, ride.toNext)} דק׳`}</Text>
+              <Text style={[st.body, { marginTop: 6 }]}>{`יורדים ב${short(s.trip.to)} · בעוד ${ride.left} דק׳ (${ride.eta}) · עוד ${ride.stopsLeft} ${ride.stopsLeft === 1 ? 'תחנה' : 'תחנות'}`}</Text>
+            </>
+          )}
+          {ride.state !== 'before' && (
+            <View style={{ height: 6, borderRadius: 3, backgroundColor: C.tealSoft, marginTop: 10, overflow: 'hidden' }}>
+              <View style={{ width: `${Math.round(ride.pct * 100)}%`, height: 6, borderRadius: 3, backgroundColor: ride.getOff ? C.coral : C.teal }} />
+            </View>
+          )}
+          <Text style={[st.hint, { marginTop: 6 }]}>{`${s.last ? 'קרון אחרון' : `קרון ${myCar}`}${delay >= 2 ? ` · מאחרת ${delay} דק׳` : ''} · נזכיר לך לפני שיורדים`}</Text>
+        </View>
+      )}
+
       {/* לשלוח למשפחה מתי מגיעים */}
       {inCar && !tripOver && (() => {
         const dest = s.trip.then?.to ?? s.trip.to;
@@ -239,6 +290,30 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
         </View>
       )}
 
+      {/* מהדלת עד הכיסא – לפני שעולים */}
+      {!inCar && !tripOver && (
+        <Journey from={s.trip.from} next={nextSt} cars={cars} pick={pick} where={n => where(n, cars)} gps={!!s.gps}
+          when={whenText} delay={delay} tags={pick ? carTags(byCar(pick.car), crowd[pick.car]) : []} seat={seatText} loadLabel={pickLoad}
+          onBoard={n => pickCar0(n)} onGps={framed ? undefined : async () => { if (await askLocation()) onChange({ ...s, gps: true }); }} />
+      )}
+
+      {waiting && !tripOver && (
+        <StationSat from={s.trip.from} next={nextSt} cars={cars} me={myPos} plat={plat} untilDep={untilDep} gps={!!s.gps} myCar={myCar} trainNo={s.trip.train?.split('@')[0]} onCars={n => setMapped(n)}
+          onGps={framed ? undefined : async () => { if (await askLocation()) onChange({ ...s, gps: true }); }} />
+      )}
+      {waiting && !tripOver && plat.total >= (isDemo ? 1 : 2) && (
+        <PlatformCard p={plat} cars={cars} dir={s.trip.to} gps={!!s.gps} onGps={framed ? undefined : async () => { if (await askLocation()) onChange({ ...s, gps: true }); }} />
+      )}
+
+      {/* התראות באתר – פעם אחת, בלחיצה */}
+      {!tripOver && !!s.trip.train && notifAsk && (
+        <Pressable onPress={async () => { tap(); await askPermission(); setNotifAsk(false); }} style={({ pressed }) => [st.card, st.rowC, { gap: 12, paddingVertical: 12 }, pressed && { opacity: .85 }]}>
+          <Ionicons name="notifications-outline" size={20} color={C.teal} />
+          <Text style={[st.hint, { flex: 1, color: C.deep }]}>להפעיל התראות – נזכיר לך כשהרכבת מגיעה ולפני שיורדים</Text>
+          <Ionicons name="chevron-back" size={18} color={C.mut} />
+        </Pressable>
+      )}
+
       {/* מפה חיה – איפה הרכבת, החברים ואני */}
       <LiveMap trip={s.trip} gps={!!s.gps} people={onMyTrain} meId={s.id} riding={inCar} cars={cars} crowd={crowd} myCar={myCar}
         onDelay={d => { if (d !== s.dl || Date.now() - (s.dlTs ?? 0) > 120000) onChange({ ...s, dl: d, dlTs: Date.now() }); }}
@@ -258,21 +333,6 @@ export default function TrainTab({ header, focus, setFocus, onFriend, s, onChang
         </Pressable>
       )}
       <Board visible={!!boardAt} station={boardAt ?? s.trip.from} onClose={() => setBoardAt(null)} onPick={newTrip} group={s.group} key={boardAt ?? ''} />
-
-      {/* מהדלת עד הכיסא – לפני שעולים */}
-      {!inCar && !tripOver && (
-        <Journey from={s.trip.from} next={nextSt} cars={cars} pick={pick} where={n => where(n, cars)} gps={!!s.gps}
-          when={whenText} delay={delay} tags={pick ? carTags(byCar(pick.car), crowd[pick.car]) : []} seat={seatText} loadLabel={pickLoad}
-          onBoard={n => pickCar0(n)} onGps={framed ? undefined : async () => { if (await askLocation()) onChange({ ...s, gps: true }); }} />
-      )}
-
-      {waiting && !tripOver && (
-        <StationSat from={s.trip.from} next={nextSt} cars={cars} me={myPos} plat={plat} untilDep={untilDep} gps={!!s.gps} myCar={myCar} trainNo={s.trip.train?.split('@')[0]} onCars={n => setMapped(n)}
-          onGps={framed ? undefined : async () => { if (await askLocation()) onChange({ ...s, gps: true }); }} />
-      )}
-      {waiting && !tripOver && plat.total >= (isDemo ? 1 : 2) && (
-        <PlatformCard p={plat} cars={cars} dir={s.trip.to} gps={!!s.gps} onGps={framed ? undefined : async () => { if (await askLocation()) onChange({ ...s, gps: true }); }} />
-      )}
 
       {/* קרון מפגש – נפתח רק כשמישהו כבר ברכבת */}
       {showMeet && (

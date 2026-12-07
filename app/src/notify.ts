@@ -12,8 +12,15 @@ if (Platform.OS !== 'web') {
 
 let allowed: boolean | null = null;
 
+const webN = () => (Platform.OS === 'web' && typeof window !== 'undefined' && 'Notification' in window ? (window as any).Notification : null);
+/** באתר: אפשר לבקש התראות? (באייפון – רק כשהאפליקציה נוספה למסך הבית) */
+export const canAskWeb = () => { const N = webN(); return !!N && N.permission === 'default'; };
+
 export async function askPermission() {
-  if (Platform.OS === 'web') return false;
+  if (Platform.OS === 'web') {
+    const N = webN(); if (!N) return false;
+    try { return (allowed = (await N.requestPermission()) === 'granted'); } catch { return (allowed = false); }
+  }
   try {
     const cur = await Notifications.getPermissionsAsync();
     if (cur.granted) return (allowed = true);
@@ -24,7 +31,18 @@ export async function askPermission() {
 
 export async function notify(title0: string, body0: string) {
   const title = tr(title0), body = tr(body0);
-  if (Platform.OS === 'web' || AppState.currentState === 'active') return;
+  if (Platform.OS === 'web') {
+    // באתר: התראה רק כשהאפליקציה ברקע (כשהיא פתוחה – רטט והקראה)
+    const N = webN();
+    if (!N || N.permission !== 'granted' || !document.hidden) return;
+    try {
+      const reg = await navigator.serviceWorker?.getRegistration();
+      if (reg) await reg.showNotification(title, { body, icon: './img/icon-192.png', tag: title });
+      else new N(title, { body });
+    } catch {}
+    return;
+  }
+  if (AppState.currentState === 'active') return;
   if (allowed === null) await askPermission();
   if (!allowed) return;
   Notifications.scheduleNotificationAsync({ content: { title, body }, trigger: null }).catch(() => {});

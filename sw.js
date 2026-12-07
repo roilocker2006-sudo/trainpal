@@ -30,3 +30,8 @@ self.addEventListener('fetch', e => {
     e.respondWith(fetch(req).then(r => { const cp = r.clone(); caches.open(APP).then(c => c.put(req, cp)); return r; }).catch(() => caches.match(req).then(r => r || Response.error())));
   }
 });
+// לחיצה על התראה – פותחת את האפליקציה
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(l => (l[0] ? l[0].focus() : self.clients.openWindow('./index.html'))));
+});
