@@ -8,7 +8,7 @@ import { Ionicons } from '../Icon';
 import { CAR_LEN, MyPos, Point, alongTrack, learnedPoints, saveAnchor, savePoint } from '../gps';
 import { stationCoord } from '../timetable';
 import { useTrack } from '../track';
-import { usePlatforms } from '../platforms';
+import { usePlatforms, useStationRails } from '../platforms';
 import { Platform as Plat } from '../platform';
 import { SAT } from './LiveMap';
 import { F, useT } from '../theme';
@@ -56,7 +56,7 @@ export default function StationSat({ from, next, cars, me: raw, plat, untilDep, 
   const seg = useTrack([from, next])[0];
   const plats = usePlatforms(from);
 
-  const geo = useMemo(() => {
+  const fr = useMemo(() => {
     const A = stationCoord(from), B = stationCoord(next);
     if (!A || !B) return null;
     const k = Math.cos((A[0] * Math.PI) / 180) * 111320;
@@ -74,20 +74,48 @@ export default function StationSat({ from, next, cars, me: raw, plat, untilDep, 
     const loc = (lat: number, lon: number) => { const dx = (lon - A[1]) * k, dy = (lat - A[0]) * 110540; return { a: dx * ux + dy * uy, l: -dx * uy + dy * ux }; };
     const oL = loc(o.lat, o.lon).l;
     const atL = (d: number, l: number) => { const p = at(d), sh = l - oL; return { lat: p.lat + (ux * sh) / 110540, lon: p.lon - (uy * sh) / k }; };
-    return { at, atL, ux, uy, side, loc };
+    return { at, atL, ux, uy, side, loc, A, k, oL };
   }, [from, next, seg]);
 
   const myOff = me && !me.stale ? alongTrack(me.lat, me.lon, from, next) : null;
   // הרציף: מ-OpenStreetMap. אם אני על הרציף – הרציף שעליו אני עומד; אחרת הארוך והקרוב לתחנה
   const pf = useMemo(() => {
-    if (!geo || !plats.length) return null;
-    const ms = me && !me.stale ? geo.loc(me.lat, me.lon) : null;
-    const list = plats.map(w => { const q = w.map(p => geo.loc(p.lat, p.lon)); const as = q.map(x => x.a); return { min: Math.min(...as), max: Math.max(...as), l: q.reduce((t, x) => t + x.l, 0) / q.length }; })
+    if (!fr || !plats.length) return null;
+    const ms = me && !me.stale ? fr.loc(me.lat, me.lon) : null;
+    const list = plats.map(w => { const q = w.map(p => fr.loc(p.lat, p.lon)); const as = q.map(x => x.a); return { min: Math.min(...as), max: Math.max(...as), l: q.reduce((t, x) => t + x.l, 0) / q.length }; })
       .filter(x => x.max - x.min > 60 && x.max - x.min < 600 && x.min < 250 && x.max > -250);
     if (!list.length) return null;
     const score = (x: typeof list[0]) => ms && ms.a > x.min - 20 && ms.a < x.max + 20 ? Math.abs(ms.l - x.l) : 1000 + Math.abs(x.l) - (x.max - x.min) / 10;
     return list.sort((a, b) => score(a) - score(b))[0];
-  }, [geo, plats, me?.lat, me?.lon]);
+  }, [fr, plats, me?.lat, me?.lon]);
+
+  // הפסים האמיתיים: בוחרים את המסילה שצמודה לרציף (או הקרובה לתחנה) – והקרונות מצוירים עליה, כולל עיקולים
+  const rails = useStationRails(from);
+  const geo = useMemo(() => {
+    if (!fr) return null;
+    if (!rails.length) return fr;
+    const ways = rails.map(w => w.map(p => fr.loc(p.lat, p.lon)).filter(q => q.a > -700 && q.a < 700)).filter(w => w.length >= 2)
+      .map(w => ({ w, l: w.reduce((t, q) => t + q.l, 0) / w.length, span: Math.max(...w.map(q => q.a)) - Math.min(...w.map(q => q.a)) }))
+      .filter(x => x.span > 30 && Math.max(...x.w.map(q => q.l)) - Math.min(...x.w.map(q => q.l)) < Math.max(25, x.span * 0.35)); // לאורך התחנה, לא חוצה
+    if (!ways.length) return fr;
+    // ליד הרציף: המסילה הכי קרובה לקצה הרציף (לא מתחתיו); בלי רציף – הכי קרובה לנקודת התחנה
+    const want = pf ? pf.l : fr.oL;
+    const score = (x: typeof ways[0]) => (pf ? Math.abs(Math.abs(x.l - pf.l) - 5) : Math.abs(x.l - want)) - Math.min(x.span, 400) / 200;
+    const best = ways.slice().sort((a, b) => score(a) - score(b))[0];
+    // כל חלקי אותה מסילה (באותו קו רוחבי), ממוינים לאורך
+    const pts = ways.filter(x => Math.abs(x.l - best.l) < 3.5).flatMap(x => x.w).sort((a, b) => a.a - b.a);
+    if (pts.length < 2) return fr;
+    const lAt = (d: number) => {
+      if (d <= pts[0].a) return pts[0].l;
+      if (d >= pts[pts.length - 1].a) return pts[pts.length - 1].l;
+      let i = 1; while (pts[i].a < d) i++;
+      const p0 = pts[i - 1], p1 = pts[i], t = (d - p0.a) / Math.max(0.01, p1.a - p0.a);
+      return p0.l + (p1.l - p0.l) * t;
+    };
+    const { A, k, ux, uy } = fr;
+    const at = (d: number) => { const l = lAt(d), dx = d * ux - l * uy, dy = d * uy + l * ux; return { lat: A[0] + dy / 110540, lon: A[1] + dx / k }; };
+    return { ...fr, at, real: true };
+  }, [fr, rails, pf?.l]);
   // איפה עוצר הקצה הקדמי של קרון 1: לפי נוסעים קודמים (הכי מדויק), אחרת לפי קצה הרציף, אחרת – באמצע התחנה
   const learned = pts.length >= 2;
   const len = cars * CAR_LEN;
@@ -205,10 +233,18 @@ export default function StationSat({ from, next, cars, me: raw, plat, untilDep, 
         <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, width: w, height: H, transform: tilt ? [{ perspective: 650 }, { rotateX: '48deg' }, { scale: 1.25 }] : [] } as any}>
         {w > 0 && bad < 4 && tiles.map(t => <Image key={`${SAT.mt ? 1 : 0}${TZ}/${t.x}/${t.y}`} source={{ uri: SAT.url(TZ, t.x, t.y) }} onError={() => setBad(b => { if (b + 1 >= 4 && SAT.fail()) return 0; return b + 1; })} style={{ position: 'absolute', left: t.l, top: t.t, width: TS, height: TS }} />)}
         {/* הרציף */}
-        {w > 0 && pf && (() => {
-          const p = geo.atL((pf.min + pf.max) / 2, pf.l), [x, y] = px(p.lat, p.lon), L2 = (pf.max - pf.min) / mpp, T = Math.max(8, 6 / mpp);
-          return <View style={{ position: 'absolute', left: x - L2 / 2, top: y - T / 2, width: L2, height: T, borderRadius: 3, backgroundColor: 'rgba(255,255,255,.28)', borderWidth: 1, borderColor: 'rgba(255,255,255,.7)', transform: [{ rotate: `${ang}deg` }] }} />;
-        })()}
+        {/* הרציפים בצורה האמיתית שלהם (OpenStreetMap) */}
+        {w > 0 && plats.map((wy, wi) => wy.slice(1).map((b, i) => {
+          const a = wy[i], [x1, y1] = px(a.lat, a.lon), [x2, y2] = px(b.lat, b.lon), L2 = Math.hypot(x2 - x1, y2 - y1), T = Math.max(5, 4 / mpp);
+          if (Math.max(x1, x2) < -20 || Math.min(x1, x2) > w + 20 || Math.max(y1, y2) < -60 || Math.min(y1, y2) > H + 20) return null;
+          return <View key={`pl${wi}-${i}`} style={{ position: 'absolute', left: (x1 + x2) / 2 - (L2 + T) / 2, top: (y1 + y2) / 2 - T / 2, width: L2 + T, height: T, borderRadius: T / 2, backgroundColor: 'rgba(255,255,255,.30)', transform: [{ rotate: `${Math.atan2(y2 - y1, x2 - x1)}rad` }] }} />;
+        }))}
+        {/* שאר המסילות בתחנה – דקות */}
+        {w > 0 && rails.map((wy, wi) => wy.slice(1).map((b, i) => {
+          const a = wy[i], [x1, y1] = px(a.lat, a.lon), [x2, y2] = px(b.lat, b.lon), L2 = Math.hypot(x2 - x1, y2 - y1);
+          if (Math.max(x1, x2) < -20 || Math.min(x1, x2) > w + 20 || Math.max(y1, y2) < -60 || Math.min(y1, y2) > H + 20) return null;
+          return <View key={`rl${wi}-${i}`} style={{ position: 'absolute', left: (x1 + x2) / 2 - L2 / 2, top: (y1 + y2) / 2 - 1, width: L2, height: 2, backgroundColor: 'rgba(210,214,218,.45)', transform: [{ rotate: `${Math.atan2(y2 - y1, x2 - x1)}rad` }] }} />;
+        }))}
         {/* המסילה – פסים כהים לאורך הקו שעליו הרכבת נוסעת */}
         {w > 0 && Array.from({ length: 18 }, (_, i) => front - 600 + i * 50).map(o => {
           const a0 = geo.at(o), a1 = geo.at(o + 50), [x1, y1] = px(a0.lat, a0.lon), [x2, y2] = px(a1.lat, a1.lon);
@@ -228,10 +264,13 @@ export default function StationSat({ from, next, cars, me: raw, plat, untilDep, 
           if (layer === 0 && shift === 0) return null;
           const hgt = Math.max(9, Math.min(18, 3.2 / mpp));
           return Array.from({ length: cars }, (_, i) => i + 1).map(n => {
-            const p = geo.at(front + sh - (n - 0.5) * CAR_LEN), [x, y] = px(p.lat, p.lon);
+            // שני קצות הקרון על הפסים – כך הוא מסתובב יחד עם העיקול
+            const pa = geo.at(front + sh - (n - 1) * CAR_LEN), pb = geo.at(front + sh - n * CAR_LEN);
+            const [xa, ya] = px(pa.lat, pa.lon), [xb, yb] = px(pb.lat, pb.lon), x = (xa + xb) / 2, y = (ya + yb) / 2;
             if (x < -carLen || x > w + carLen || y < -carLen || y > H + carLen) return null;
             const hot = !ghost && (facingList.includes(n));
-            return <CarTop key={`${layer}-${n}`} x={x} y={y} len={carLen} h={hgt} ang={ang} n={n} head={n === 1} dir={-1} ghost={ghost}
+            const a2 = (Math.atan2(ya - yb, xa - xb) * 180) / Math.PI;
+            return <CarTop key={`${layer}-${n}`} x={x} y={y} len={Math.hypot(xa - xb, ya - yb)} h={hgt} ang={a2} n={n} head={n === 1} dir={-1} ghost={ghost}
               mine={n === myCar} hot={hot || (ghost && facingList.includes(n))} hot2={C.coral} />;
           });
         })}
