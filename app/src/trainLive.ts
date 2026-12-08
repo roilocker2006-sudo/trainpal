@@ -7,10 +7,10 @@ import { MyPos } from './gps';
 export type LivePos = { lat: number; lon: number; acc: number; spd: number; car: number; at: number }; // at = מתי נמדד (ms)
 
 let lastPush = 0;
-/** שולח את המיקום שלי כמיקום הרכבת (לכל היותר פעם ב-8 שניות) */
+/** שולח את המיקום שלי כמיקום הרכבת (לכל היותר פעם ב-4 שניות) */
 export function pushTrainPos(train: string, me: MyPos, car: number) {
   const now = Date.now();
-  if (testHost || !supabase || now - lastPush < 8000 || me.acc > 80) return;
+  if (testHost || !supabase || now - lastPush < 4000 || me.acc > 80) return;
   lastPush = now;
   supabase.from('train_live').insert({
     train, lat: +me.lat.toFixed(6), lon: +me.lon.toFixed(6), acc: Math.round(me.acc),
@@ -18,7 +18,7 @@ export function pushTrainPos(train: string, me: MyPos, car: number) {
   }).then(() => {}, () => {});
 }
 
-/** המיקום החי האחרון של רכבת (מתעדכן כל 5 שניות כשפעיל) */
+/** המיקום החי האחרון של רכבת (מתעדכן כל 3 שניות כשפעיל) */
 export function useTrainLive(train: string | undefined, on: boolean): LivePos | null {
   const [p, setP] = useState<LivePos | null>(null);
   const key = useRef('');
@@ -36,7 +36,7 @@ export function useTrainLive(train: string | undefined, on: boolean): LivePos | 
       } catch {}
     };
     go();
-    const i = setInterval(go, 5000);
+    const i = setInterval(go, 3000);
     return () => { stop = true; clearInterval(i); };
   }, [train, on]);
   return p;

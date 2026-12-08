@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Pressable, View } from 'react-native';
 import { Text } from '../T';
 import { Ionicons } from '../Icon';
-import { CAR_LEN, MyPos, Point, alongTrack, learnedPoints, saveAnchor, savePoint, saveTrainLen } from '../gps';
+import { CAR_LEN, MyPos, Point, alongTrack, learnedPoints, saveAnchor, savePoint } from '../gps';
 import { stationCoord } from '../timetable';
 import { useTrack } from '../track';
 import { usePlatforms } from '../platforms';
@@ -23,9 +23,9 @@ const proj = (lat: number, lon: number, Z: number): [number, number] => {
   return [((lon + 180) / 360) * s, (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * s];
 };
 
-type Props = { from: string; next: string; cars: number; me: MyPos | null; plat?: Plat; untilDep: number | null; arrAt?: number | null; live?: LivePos | null; known?: boolean; gps: boolean; onGps?: () => void; myCar: number; trainNo?: string; onCars?: (n: number) => void };
+type Props = { from: string; next: string; cars: number; me: MyPos | null; plat?: Plat; untilDep: number | null; arrAt?: number | null; live?: LivePos | null; askCount?: boolean; onCount?: (n: number) => void; known?: boolean; gps: boolean; onGps?: () => void; myCar: number; trainNo?: string; onCars?: (n: number) => void };
 
-export default function StationSat({ from, next, cars, me: raw, plat, untilDep, arrAt = null, live = null, known = true, gps, onGps, myCar, trainNo, onCars }: Props) {
+export default function StationSat({ from, next, cars, me: raw, plat, untilDep, arrAt = null, live = null, askCount = false, onCount, known = true, gps, onGps, myCar, trainNo, onCars }: Props) {
   const { st, C } = useT();
   const [w, setW] = useState(0);
   const [pts, setPts] = useState<Point[]>([]);
@@ -50,6 +50,7 @@ export default function StationSat({ from, next, cars, me: raw, plat, untilDep, 
   const fast = (arrAt !== null && Math.abs(now - arrAt) < 4 * 60000) || (!!live && now - live.at < 90000);
   useEffect(() => { const i = setInterval(() => setNow(Date.now()), fast ? 200 : 5000); return () => clearInterval(i); }, [fast]);
   const [tilt, setTilt] = useState(() => { try { return localStorage.getItem('karon-3d') !== '0'; } catch { return true; } });
+  const smooth = useRef<number | null>(null);
   const [mapMsg, setMapMsg] = useState('');
   const [mapOpen, setMapOpen] = useState(false);
   const seg = useTrack([from, next])[0];
@@ -118,7 +119,6 @@ export default function StationSat({ from, next, cars, me: raw, plat, untilDep, 
     } else {
       const n = Math.round((front - myOff) / CAR_LEN + 0.5);
       if (n < 2 || n > 16) { setMapMsg('זה לא נראה כמו הקרון האחרון – עמדו ליד הקרון האחרון ונסו שוב'); return; }
-      if (trainNo) await saveTrainLen(trainNo, n);
       if (src === 'learned') savePoint(from, next, { offset: myOff, car: n }, me.acc);
       onCars?.(n);
       setMapMsg(`נשמר! ברכבת הזו ${n} קרונות`);
@@ -138,13 +138,22 @@ export default function StationSat({ from, next, cars, me: raw, plat, untilDep, 
     if (Math.abs(q.l) > 150) return null; // לא על המסילה הזו
     let head = q.a + (live.car > 0 ? (live.car - 0.5) * CAR_LEN : (cars * CAR_LEN) / 2);
     const dt = Math.min(30, (now - live.at) / 1000);
-    head = head < front ? Math.min(front, head + live.spd * dt) : head + live.spd * dt;
+    if (head < front && live.spd > 0.5) {
+      // מתקרבת לעצירה: בולמת כך שתעצור בדיוק במקום (ולא "קופצת" מעבר)
+      const d = front - head, a = Math.max(0.25, (live.spd * live.spd) / (2 * d)), t = Math.min(dt, live.spd / a);
+      head = Math.min(front, head + live.spd * t - 0.5 * a * t * t);
+    } else if (head >= front) head += live.spd * dt;
     const d = head - front;
     return d > -3000 && d < 500 ? d : null;
   })();
   const phase: typeof phaseS = liveShift === null ? phaseS
     : liveShift < -400 ? 'far' : liveShift < -3 ? 'coming' : liveShift <= 15 && (live!.spd ?? 0) < 2 ? 'stopped' : liveShift > 15 ? 'leaving' : 'coming';
-  const shift = liveShift === null ? shiftS : phase === 'far' ? null : phase === 'stopped' ? 0 : liveShift;
+  const target = liveShift === null ? shiftS : phase === 'far' ? null : phase === 'stopped' ? 0 : liveShift;
+  // תנועה רכה: כשמגיעה נקודה חדשה הרכבת לא קופצת – מחליקה אליה
+  if (target === null) smooth.current = null;
+  else if (smooth.current === null || Math.abs(target - smooth.current) > 250) smooth.current = target;
+  else smooth.current += (target - smooth.current) * 0.3;
+  const shift = target === null ? null : Math.abs(target - smooth.current!) < 0.3 ? target : smooth.current;
   const liveOn = liveShift !== null;
   const comingIn = liveOn && phase === 'far' && live!.spd > 3 ? Math.round(-liveShift! / live!.spd) : arrAt !== null ? Math.max(0, Math.round((arrAt - now) / 1000)) : null;
   if (!geo) return null;
@@ -263,6 +272,20 @@ export default function StationSat({ from, next, cars, me: raw, plat, untilDep, 
         <Text style={{ position: 'absolute', right: 6, bottom: 4, fontSize: 9, color: 'rgba(255,255,255,.8)', fontFamily: F.r }}>{SAT.credit}</Text>
       </View>
 
+      {/* הרכבת נכנסת/עומדת ועוד לא ספרו היום: סופרים את הקרונות – לחיצה אחת */}
+      {askCount && onCount && (phase === 'coming' || phase === 'stopped') && (
+        <View style={{ marginTop: 10, padding: 10, borderRadius: 12, backgroundColor: C.tealSoft }}>
+          <Text style={[st.hint, { fontFamily: F.m, color: C.deep }]}>רואים את הרכבת? כמה קרונות יש בה?</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+            {[2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => (
+              <Pressable key={n} accessibilityLabel={`${n} קרונות`} onPress={() => { tap(); onCount(n); }}
+                style={{ minWidth: 34, paddingVertical: 7, paddingHorizontal: 8, borderRadius: 10, alignItems: 'center', backgroundColor: '#fff' }}>
+                <Text style={{ fontFamily: F.b, fontSize: 14, color: C.deep }}>{String(n)}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      )}
       {facingList.length > 0 && (
         <View style={[st.rowC, { gap: 10, marginTop: 12 }]}>
           <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: '#2584ff', borderWidth: 2, borderColor: '#fff' }} />

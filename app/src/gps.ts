@@ -198,15 +198,41 @@ export async function anchorOf(from: string, next: string): Promise<number | nul
 }
 // אורך הרכבת לפי מספר הרכבת (נלמד במיפוי של הקרון האחרון)
 const LENKEY = 'karon-trainlen';
-export async function saveTrainLen(train: string, n: number) {
-  try { const all = JSON.parse((await AsyncStorage.getItem(LENKEY)) || '{}'); all[train] = n; await AsyncStorage.setItem(LENKEY, JSON.stringify(all)); } catch {}
-  if (!testHost) supabase?.from('train_lengths').insert({ train, cars: n }).then(() => {}, () => {});
+export async function saveTrainLen(train: string, n: number, day?: number) {
+  try { const all = JSON.parse((await AsyncStorage.getItem(LENKEY)) || '{}'); all[train] = n; if (day) all[`${train}@${day}`] = n; await AsyncStorage.setItem(LENKEY, JSON.stringify(all)); } catch {}
+  if (testHost || !supabase) return;
+  // עם היום (אחרי עדכון 5.1 ב-Supabase); אם העמודה עוד לא קיימת – בלי
+  const { error } = await supabase.from('train_lengths').insert(day ? { train, cars: n, day } : { train, cars: n }).then(r => r, () => ({ error: true } as any));
+  if (error && day) supabase.from('train_lengths').insert({ train, cars: n }).then(() => {}, () => {});
 }
 /** כמה קרונות ברכבת: מה שמדדתי, אחרת מה שרוב המשתמשים מדדו */
 export async function trainLen(train: string): Promise<number | null> {
-  try { const v = JSON.parse((await AsyncStorage.getItem(LENKEY)) || '{}')[train]; if (typeof v === 'number') return v; } catch {}
-  if (!supabase) return null;
-  try { const { data } = await supabase.rpc('train_len', { p_train: train }); const n = Number(data); return n >= 2 && n <= 16 ? n : null; } catch { return null; }
+  return (await trainLenInfo(train))?.n ?? null;
+}
+export type LenInfo = { n: number; votes: number; today: boolean; mine: boolean };
+/** מספר הקרונות ומאיפה הוא: ספרתי בעצמי היום > נוסעים ספרו היום > בדרך כלל ברכבת הזו */
+export async function trainLenInfo(train: string, day?: number): Promise<LenInfo | null> {
+  let usual: number | null = null;
+  try {
+    const all = JSON.parse((await AsyncStorage.getItem(LENKEY)) || '{}');
+    if (day && typeof all[`${train}@${day}`] === 'number') return { n: all[`${train}@${day}`], votes: 1, today: true, mine: true };
+    if (typeof all[train] === 'number') usual = all[train];
+  } catch {}
+  if (supabase) {
+    try {
+      if (day) {
+        const { data, error } = await supabase.rpc('train_len2', { p_train: train, p_day: day });
+        const r = !error && Array.isArray(data) ? data[0] : null;
+        if (r && r.cars >= 2 && r.cars <= 16 && (r.today || usual === null)) return { n: r.cars, votes: Number(r.votes) || 1, today: !!r.today, mine: false };
+      }
+      if (usual === null) {
+        const { data } = await supabase.rpc('train_len', { p_train: train });
+        const n = Number(data);
+        if (n >= 2 && n <= 16) return { n, votes: 1, today: false, mine: false };
+      }
+    } catch {}
+  }
+  return usual === null ? null : { n: usual, votes: 1, today: false, mine: true };
 }
 
 export async function learnedPoints(from: string, next: string): Promise<Point[]> {
