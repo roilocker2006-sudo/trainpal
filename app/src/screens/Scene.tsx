@@ -6,7 +6,7 @@ import Svg, { Circle, Defs, G, Path, Rect, Stop, RadialGradient } from 'react-na
 
 const H = 74;
 /** צבעי השמיים בכותרת (למעלה, למטה) – לפי השעה */
-export const SKY: Record<'day' | 'dusk' | 'night', [string, string]> = { day: ['#0c4f57', '#14897c'], dusk: ['#2b1d3f', '#a8473f'], night: ['#091a1d', '#0e4440'] };
+export const SKY: Record<'day' | 'dusk' | 'night', [string, string]> = { day: ['#14174a', '#4f5bff'], dusk: ['#221345', '#c2417a'], night: ['#05061a', '#1c2160'] };
 
 type Sky = 'day' | 'dusk' | 'night';
 export const skyNow = (): Sky => { const h = new Date().getHours(); return h >= 6 && h < 17 ? 'day' : h >= 17 && h < 19 ? 'dusk' : 'night'; };
@@ -63,7 +63,7 @@ export default function Scene() {
     x.setValue(0); a.start(); return () => a.stop();
   }, [w]);
   const far = sky === 'night' ? 'rgba(255,255,255,.07)' : 'rgba(255,255,255,.10)';
-  const near = sky === 'night' ? '#0a191b' : sky === 'dusk' ? '#3a1f2c' : '#0b3f40';
+  const near = sky === 'night' ? '#0a0c24' : sky === 'dusk' ? '#2a1440' : '#2a31a8';
   const orb = sky === 'night' ? { c: '#f3f0dc', g: 'rgba(243,240,220,.25)' } : sky === 'dusk' ? { c: '#ff8a4c', g: 'rgba(255,138,76,.45)' } : { c: '#ffd166', g: 'rgba(255,209,102,.45)' };
   const ground = H - 14;
   return (
@@ -77,7 +77,7 @@ export default function Scene() {
           </Defs>
           <Circle cx={w * .78} cy={20} r={30} fill="url(#glow)" />
           <Circle cx={w * .78} cy={20} r={11} fill={orb.c} />
-          {sky === 'night' && <Circle cx={w * .78 + 5} cy={16} r={9} fill="#0f2626" />}
+          {sky === 'night' && <Circle cx={w * .78 + 5} cy={16} r={9} fill="#121640" />}
           {sky === 'night' && [.1, .23, .41, .56, .63, .92].map((p, i) => <Circle key={p} cx={w * p} cy={6 + (i * 7) % 20} r={1} fill="#fff" opacity={.7} />)}
           {/* בניינים רחוקים */}
           {B.map(([p, bw, bh], i) => <Rect key={i} x={w * p} y={ground - bh} width={bw} height={bh} rx={2} fill={far} />)}

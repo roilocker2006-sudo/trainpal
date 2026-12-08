@@ -248,10 +248,10 @@ export default function MainScreen({ s, onChange, onReset }: { s: Saved; onChang
         {([['train', 'הרכבת', 'train'], ['chat', 'צ׳אט', 'chatbubbles'], ['me', 'פרופיל', 'person-circle']] as [Tab, string, IconName][]).map(([k, label, icon]) => {
           const on = tab === k;
           return (
-            <Pressable key={k} onPress={() => { tap(); setTab(k); }} style={[st.tab, on && { backgroundColor: C.coral }]} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={tr(label)}>
+            <Pressable key={k} onPress={() => { tap(); setTab(k); }} style={[st.tab, on && { backgroundColor: C.teal }]} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={tr(label)}>
               <View>
-                <Ionicons name={(on ? icon : `${icon}-outline`) as IconName} size={21} color={on ? '#fff' : 'rgba(255,255,255,.7)'} />
-                {k === 'chat' && unread > 0 && <View style={[st.badge, { top: -6, right: -10, borderWidth: 2, borderColor: on ? C.coral : C.deep }]}><Text style={st.badgeText}>{unread}</Text></View>}
+                <Ionicons name={(on ? icon : `${icon}-outline`) as IconName} size={21} color={on ? '#fff' : C.mut} />
+                {k === 'chat' && unread > 0 && <View style={[st.badge, { top: -6, right: -10, borderWidth: 2, borderColor: on ? C.teal : C.card }]}><Text style={st.badgeText}>{unread}</Text></View>}
               </View>
               {on && <Text style={[st.tabText, { color: '#fff', fontFamily: F.b }]}>{label}</Text>}
             </Pressable>
@@ -261,7 +261,7 @@ export default function MainScreen({ s, onChange, onReset }: { s: Saved; onChang
 
       <PokeOverlay poke={poke} onDone={clearPoke} />
       {!!auto && (
-        <View pointerEvents="none" style={{ position: 'absolute', bottom: 108, left: 16, right: 16, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#0c1f22', borderRadius: 18, paddingHorizontal: 16, paddingVertical: 12, shadowColor: '#000', shadowOpacity: .25, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 8 }}>
+        <View pointerEvents="none" style={{ position: 'absolute', bottom: 108, left: 16, right: 16, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.deep, borderRadius: 20, paddingHorizontal: 16, paddingVertical: 12, shadowColor: '#000', shadowOpacity: .25, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 8 }}>
           <Text style={{ fontSize: 20 }}>📍</Text>
           <View style={{ flex: 1 }}>
             <Text style={{ fontFamily: F.b, fontSize: 15, color: '#fff' }}>{`זיהינו: אתם בקרון ${auto}`}</Text>

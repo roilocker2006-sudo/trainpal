@@ -23,7 +23,7 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <LinearGradient colors={['#0c1f22', '#0f2b2a']} style={{ flex: 1 }}>
+    <LinearGradient colors={['#0b0d1f', '#1d2266', '#4f5bff']} style={{ flex: 1 }}>
       <Pressable onPress={onDone} style={{ position: 'absolute', top: 56, left: 20, zIndex: 2, padding: 8 }} hitSlop={10}>
         <Text style={[st.pillText, { fontSize: 15 }]}>דילוג</Text>
       </Pressable>
