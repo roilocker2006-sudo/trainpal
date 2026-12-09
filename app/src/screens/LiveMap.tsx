@@ -18,6 +18,7 @@ import { Crowd } from '../crowd';
 import { CAR_LEN } from '../gps';
 import CarTop from './CarTop';
 import { LivePos, pushTrainPos } from '../trainLive';
+import { alongTrack, savePoint } from '../gps';
 import CarStrip, { carVal, loadColor } from './CarStrip';
 
 const TILE = 256;
@@ -97,7 +98,7 @@ function trainNow(stops: Stop[], date: number, delay = 0) {
   return { at: { lat: a.lat + (b.lat - a.lat) * f, lon: a.lon + (b.lon - a.lon) * f }, state: 'riding' as const, mins: Math.ceil(b.min - t), next: b, prev: a, seg: i - 1, f };
 }
 
-type Props = { trip: Trip; gps: boolean; onGps?: () => void; people: Member[]; meId: string; riding?: boolean; onDelay?: (d: number) => void; cars?: number; crowd?: Crowd; myCar?: number; live?: LivePos | null };
+type Props = { trip: Trip; gps: boolean; onGps?: () => void; people: Member[]; meId: string; riding?: boolean; onDelay?: (d: number) => void; cars?: number; crowd?: Crowd; myCar?: number; live?: LivePos | null; carSure?: boolean };
 
 /** איפה אני על הקו (הנקודה הקרובה), ואיזו שעה לפי לוח הזמנים מתאימה לנקודה הזו */
 function timeAt(segs: Pt[][], stops: Stop[], p: Pt): { min: number; off: number } | null {
@@ -133,7 +134,7 @@ function snapTo(segs: Pt[][], p: Pt): { at: Pt; d: number } | null {
   return best;
 }
 
-export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDelay, cars = 0, crowd = {}, myCar = 0, live = null }: Props) {
+export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDelay, cars = 0, crowd = {}, myCar = 0, live = null, carSure = false }: Props) {
   const { st, C } = useT();
   const [W, setW] = useState(0);
   const H = 300;
@@ -192,6 +193,27 @@ export default function LiveMap({ trip, gps, onGps, people, meId, riding, onDela
   const lsnap = !riding && live && Date.now() - live.at < 90000 ? snapTo([...preSegs, ...segs], live) : null;
   const tr = tr1 && onTrack && tr1.state !== 'arrived' ? { ...tr1, at: snap!.at, live: true }
     : tr1 && lsnap && lsnap.d < 300 && tr1.state !== 'arrived' ? { ...tr1, at: lsnap.at, live: true } : tr1;
+  // לומדים לבד איפה הרכבת עוצרת: אני בקרון ידוע, הרכבת עומדת (לא זזה 8 שניות) ליד תחנה –
+  // המיקום שלי ברגע הזה = מקום העצירה של הקרון שלי. כל עצירה של כל נוסע מדייקת את המיפוי לכולם.
+  const still = useRef<{ t: number; lat: number; lon: number } | null>(null);
+  const learnedAt = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!riding || !me || me.stale || !carSure || myCar < 1 || me.acc > 20 || stops.length < 2) { still.current = null; return; }
+    const moving = me.speed != null ? me.speed > 0.7 : false;
+    const p0 = still.current;
+    if (moving || !p0 || mlen(p0, me) * 1000 > 4) { still.current = { t: me.t, lat: me.lat, lon: me.lon }; return; }
+    if (me.t - p0.t < 8000) return;
+    // התחנה הקרובה במסלול (לא האחרונה – אין לנו את התחנה שאחריה)
+    let bi = -1, bd = 0.4;
+    for (let i = 0; i < stops.length - 1; i++) { const d = mlen(stops[i], me); if (d < bd) { bd = d; bi = i; } }
+    if (bi < 0) return;
+    const key = `${trip.train}|${stops[bi].name}`;
+    if (learnedAt.current.has(key)) return;
+    const off = alongTrack(me.lat, me.lon, stops[bi].name, stops[bi + 1].name);
+    if (off === null || Math.abs(off) > 450) return;
+    learnedAt.current.add(key);
+    savePoint(stops[bi].name, stops[bi + 1].name, { offset: off, car: myCar }, me.acc);
+  }, [me?.t, riding, myCar, carSure]);
   // אני ברכבת עם GPS טוב: משדר (בלי שם) כדי שהממתינים בתחנות הבאות יראו אותה מתקרבת
   useEffect(() => { if (riding && onTrack && me && me.acc <= 60 && trip.train) pushTrainPos(trip.train, me, myCar); }, [riding, onTrack, me?.t]);
   const riders = people.filter(m => m.car > 0 || m.last);

@@ -31,6 +31,16 @@ export default function StationSat({ from, next, cars, me: raw, plat, untilDep, 
   const [pts, setPts] = useState<Point[]>([]);
   const [bad, setBad] = useState(0);
   const [rev, setRev] = useState(0);
+  // כיוונון ידני: מזיזים את הרכבת על התמונה עד שהיא יושבת על הפסים; נשמר לתחנה (אצלי – מיד, ולכולם – כמיפוי)
+  const akey = `${from}|${next}`;
+  const [adj, setAdj] = useState(false);
+  const [delta, setDelta] = useState(0);
+  const [manual, setManual] = useState<number | null>(() => { try { const v = localStorage.getItem('karon-man:' + akey); return v === null ? null : +v; } catch { return null; } });
+  const [trackPick, setTrackPick] = useState(() => { try { return +(localStorage.getItem('karon-trkpick:' + akey) || 0); } catch { return 0; } });
+  useEffect(() => {
+    try { const v = localStorage.getItem('karon-man:' + akey); setManual(v === null ? null : +v); setTrackPick(+(localStorage.getItem('karon-trkpick:' + akey) || 0)); } catch {}
+    setAdj(false); setDelta(0);
+  }, [akey]);
   useEffect(() => { let on = true; learnedPoints(from, next).then(p => on && setPts(p)); return () => { on = false; }; }, [from, next, rev]);
   // GPS נקי יותר: ממוצע של המדידות מ-15 השניות האחרונות כשעומדים במקום (משוקלל לפי הדיוק של כל מדידה)
   const buf = useRef<MyPos[]>([]);
@@ -101,7 +111,11 @@ export default function StationSat({ from, next, cars, me: raw, plat, untilDep, 
     // ליד הרציף: המסילה הכי קרובה לקצה הרציף (לא מתחתיו); בלי רציף – הכי קרובה לנקודת התחנה
     const want = pf ? pf.l : fr.oL;
     const score = (x: typeof ways[0]) => (pf ? Math.abs(Math.abs(x.l - pf.l) - 5) : Math.abs(x.l - want)) - Math.min(x.span, 400) / 200;
-    const best = ways.slice().sort((a, b) => score(a) - score(b))[0];
+    // מסילות שונות (מקבצים לפי המרחק הצידה), מהמתאימה ביותר – ואפשר לבחור ידנית אחרת
+    const sorted = ways.slice().sort((a, b) => score(a) - score(b));
+    const groups: typeof ways[0][] = [];
+    for (const x of sorted) if (!groups.some(g => Math.abs(g.l - x.l) < 3.5)) groups.push(x);
+    const best = groups[trackPick % groups.length];
     // כל חלקי אותה מסילה (באותו קו רוחבי), ממוינים לאורך
     const pts = ways.filter(x => Math.abs(x.l - best.l) < 3.5).flatMap(x => x.w).sort((a, b) => a.a - b.a);
     if (pts.length < 2) return fr;
@@ -114,13 +128,14 @@ export default function StationSat({ from, next, cars, me: raw, plat, untilDep, 
     };
     const { A, k, ux, uy } = fr;
     const at = (d: number) => { const l = lAt(d), dx = d * ux - l * uy, dy = d * uy + l * ux; return { lat: A[0] + dy / 110540, lon: A[1] + dx / k }; };
-    return { ...fr, at, real: true };
-  }, [fr, rails, pf?.l]);
+    return { ...fr, at, real: true, tracks: groups.length };
+  }, [fr, rails, pf?.l, trackPick]);
   // איפה עוצר הקצה הקדמי של קרון 1: לפי נוסעים קודמים (הכי מדויק), אחרת לפי קצה הרציף, אחרת – באמצע התחנה
   const learned = pts.length >= 2;
   const len = cars * CAR_LEN;
-  const front = learned ? [...pts.map(p => p.offset + (p.car - 0.5) * CAR_LEN)].sort((a, b) => a - b)[Math.floor(pts.length / 2)]
+  const front0 = manual !== null ? manual : learned ? [...pts.map(p => p.offset + (p.car - 0.5) * CAR_LEN)].sort((a, b) => a - b)[Math.floor(pts.length / 2)]
     : pf ? (pf.max - pf.min > len + 10 ? pf.max - 8 : pf.max) : len / 2;
+  const front = front0 + (adj ? delta : 0);
   const src: 'learned' | 'platform' | 'guess' = learned ? 'learned' : pf ? 'platform' : 'guess';
   const near = myOff !== null && Math.abs(myOff) < 450 && !!geo && geo.side(me!.lat, me!.lon) < 80;
   const inTrain = near && myOff! <= front + 15 && myOff! >= front - cars * CAR_LEN - 15; // עומדים לאורך הרכבת (ולא הרחק מעבר לקצה)
@@ -181,7 +196,7 @@ export default function StationSat({ from, next, cars, me: raw, plat, untilDep, 
   if (target === null) smooth.current = null;
   else if (smooth.current === null || Math.abs(target - smooth.current) > 250) smooth.current = target;
   else smooth.current += (target - smooth.current) * 0.3;
-  const shift = target === null ? null : Math.abs(target - smooth.current!) < 0.3 ? target : smooth.current;
+  const shift = adj ? 0 : target === null ? null : Math.abs(target - smooth.current!) < 0.3 ? target : smooth.current;
   const liveOn = liveShift !== null;
   const comingIn = liveOn && phase === 'far' && live!.spd > 3 ? Math.round(-liveShift! / live!.spd) : arrAt !== null ? Math.max(0, Math.round((arrAt - now) / 1000)) : null;
   if (!geo) return null;
@@ -311,6 +326,41 @@ export default function StationSat({ from, next, cars, me: raw, plat, untilDep, 
         <Text style={{ position: 'absolute', right: 6, bottom: 4, fontSize: 9, color: 'rgba(255,255,255,.8)', fontFamily: F.r }}>{SAT.credit}</Text>
       </View>
 
+      {/* כיוונון ידני על תמונת הלוויין */}
+      {w > 0 && !framed && (adj ? (
+        <View style={{ marginTop: 10, padding: 10, borderRadius: 16, backgroundColor: C.tealSoft, gap: 8 }}>
+          <Text style={[st.hint, { fontFamily: F.m, color: C.deep }]}>הזיזו את הרכבת עד שהיא יושבת בדיוק על הפסים בתמונה, ושקרון 1 במקום שבו הוא באמת עוצר</Text>
+          <View style={{ flexDirection: 'row', gap: 6, justifyContent: 'center', flexWrap: 'wrap' }}>
+            {([[-10, '−10 מ׳'], [-2, '−2 מ׳'], [2, '+2 מ׳'], [10, '+10 מ׳']] as [number, string][]).map(([d, l]) => (
+              <Pressable key={d} onPress={() => { tap(); setDelta(x => x + d); }} style={{ paddingVertical: 8, paddingHorizontal: 12, borderRadius: 12, backgroundColor: '#fff' }}>
+                <Text style={{ fontFamily: F.b, fontSize: 14, color: C.deep }}>{l}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <Text style={[st.hint, { textAlign: 'center', fontSize: 12 }]}>{`+ = קדימה בכיוון הנסיעה · הוזז ${delta > 0 ? '+' : ''}${delta} מ׳`}</Text>
+          <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+            {(geo as any).tracks > 1 && (
+              <Pressable onPress={() => { tap(); const v = trackPick + 1; setTrackPick(v); try { localStorage.setItem('karon-trkpick:' + akey, String(v % (geo as any).tracks)); } catch {} }} style={{ paddingVertical: 9, paddingHorizontal: 14, borderRadius: 12, backgroundColor: '#fff' }}>
+                <Text style={{ fontFamily: F.m, fontSize: 14, color: C.deep }}>{`מסילה אחרת (${(trackPick % (geo as any).tracks) + 1}/${(geo as any).tracks})`}</Text>
+              </Pressable>
+            )}
+            <Pressable onPress={async () => { tap(); const f = Math.round(front); try { localStorage.setItem('karon-man:' + akey, String(f)); } catch {} setManual(f); setDelta(0); setAdj(false); await saveAnchor(from, next, f, 3); setRev(x => x + 1); setMapMsg('נשמר. תודה – זה עוזר לכל מי שמחכה בתחנה הזו'); }}
+              style={{ paddingVertical: 9, paddingHorizontal: 16, borderRadius: 12, backgroundColor: C.teal }}>
+              <Text style={{ fontFamily: F.b, fontSize: 14, color: '#fff' }}>שמירה</Text>
+            </Pressable>
+            <Pressable onPress={() => { tap(); setDelta(0); setAdj(false); }} style={{ paddingVertical: 9, paddingHorizontal: 14, borderRadius: 12 }}>
+              <Text style={{ fontFamily: F.m, fontSize: 14, color: C.mut }}>ביטול</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : (
+        <Pressable hitSlop={8} onPress={() => { tap(); setAdj(true); setDelta(0); }} style={{ marginTop: 8 }}>
+          <Text style={[st.hint, { color: C.teal, fontFamily: F.m }]}>הרכבת לא יושבת נכון על התמונה? לכוון</Text>
+        </Pressable>
+      ))}
+      {!adj && mapMsg.startsWith('נשמר. תודה') && (
+        <Text style={[st.hint, { color: C.green, fontFamily: F.m, marginTop: 4 }]}>{mapMsg}</Text>
+      )}
       {/* הרכבת נכנסת/עומדת ועוד לא ספרו היום: סופרים את הקרונות – לחיצה אחת */}
       {askCount && onCount && (phase === 'coming' || phase === 'stopped') && (
         <View style={{ marginTop: 10, padding: 10, borderRadius: 12, backgroundColor: C.tealSoft }}>
